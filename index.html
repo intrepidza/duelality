@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Duality</title>
+<meta name="claude:search" content="Duality, a first-person 3D arena shooter (FPS, deathmatch) in the style of Quake 3 with shifting gravity. Fight a bot, or a friend by invite link, with a machine gun, rocket launcher, grenade launcher and sniper rifle, run up curved walls onto the roof, use jump pads to flip between floor and roof, and take blue portals between the far ends. Red floor, blue roof, cream walls. Includes bot skill and movement sliders.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Saira+Condensed:wght@500;600;800&display=swap">
+<style>
+:root{color-scheme:light;--ink:#2a1511;--cream:#f7ead2;--floor:#d4512f;--roof:#14666c;--pad:#ffd23c}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;overflow:hidden;background:var(--floor);color:var(--ink);font:500 17px/1.45 "Saira Condensed","Arial Narrow",sans-serif}
+#view{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;outline:0}
+#menu{position:fixed;inset:0 auto 0 0;width:min(400px,100%);padding:28px;overflow-y:auto;background:var(--cream);display:flex;flex-direction:column;gap:18px}
+.playing #menu{display:none}
+h1{margin:0;font-size:52px;font-weight:800;line-height:1;color:var(--floor)}
+p{margin:0}
+dl{margin:0;display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 16px}
+dt{font-weight:800}dd{margin:0}
+button{font:800 22px/1 "Saira Condensed","Arial Narrow",sans-serif;color:var(--ink);background:var(--pad);border:0;border-radius:6px;min-height:52px;padding:0 22px;cursor:pointer}
+button:hover{background:#ffdf70}button:disabled{opacity:.6;cursor:wait}
+:focus-visible{outline:3px solid var(--roof);outline-offset:2px}
+#tuning{display:grid;gap:8px}
+label{display:grid;grid-template-columns:1fr auto;align-items:center}
+input[type=range]{grid-column:1/-1;width:100%;height:28px;margin:0;accent-color:var(--roof)}
+output{font-weight:800}
+.check{grid-template-columns:auto 1fr;gap:10px;min-height:44px}
+.check input{width:22px;height:22px;margin:0;accent-color:var(--roof)}
+select{font:inherit;font-weight:800;color:inherit;background:#fff;border:2px solid var(--ink);border-radius:6px;min-height:44px;padding:0 8px}
+.row{display:flex;gap:20px;flex-wrap:wrap}
+.row button{background:none;color:var(--roof);font-size:18px;min-height:44px;padding:0;text-decoration:underline}
+#hud,#pads{display:none}
+.playing #hud{display:block;position:fixed;inset:0;pointer-events:none;color:#fff}
+.panel{position:absolute;background:#2a1511d9;border-radius:8px;padding:10px 16px}
+.panel b{display:block;font-size:30px;font-weight:800;line-height:1;font-variant-numeric:tabular-nums}
+small{font-size:15px}
+#place{right:20px;bottom:20px;display:flex;gap:14px;align-items:center}
+#place svg{width:70px;height:46px}
+#place .wide{min-width:5em}
+#vitals{left:20px;bottom:20px;width:190px}
+#vitals b{font-size:44px}
+#track{height:8px;background:#ffffff38;border-radius:4px;margin-top:6px;overflow:hidden}
+#bar{height:100%;background:#37d67a}
+.low #bar{background:#ff5a2c}.low b{color:#ff9a7a}
+#guns{position:absolute;left:50%;bottom:20px;transform:translateX(-50%);display:flex;gap:6px;pointer-events:auto}
+.gun{display:grid;grid-template-columns:auto 1fr;gap:2px 8px;align-items:center;text-align:left;white-space:nowrap;width:140px;min-height:0;padding:8px 12px;background:#2a1511d9;color:#fff;font-size:15px;font-weight:600}
+.gun:hover{background:#2a1511d9}
+.gun.on,.gun.on:hover{background:var(--pad);color:var(--ink)}
+.gun.none{opacity:.5}
+.gun kbd{font:800 15px/1 inherit;font-family:inherit}
+.gun b{grid-column:1/-1;font-size:26px;line-height:1;font-weight:800;font-variant-numeric:tabular-nums}
+#score{top:16px;left:50%;transform:translateX(-50%);display:flex;gap:22px;text-align:center}
+#score[hidden]{display:none}
+#ping{align-self:center}#ping:empty{display:none}
+#friends{display:grid;gap:10px}#friends[hidden],#friends [hidden]{display:none}
+#invite,#copy{background:var(--roof);color:#fff;width:100%}#invite:hover,#copy:hover{background:#1b7f86}
+#room{display:grid;gap:8px}#room label{grid-template-columns:1fr;gap:4px}
+#link{font:inherit;font-weight:600;color:inherit;background:#fff;border:2px solid var(--ink);border-radius:6px;min-height:44px;padding:0 10px;width:100%}
+#netline:empty{display:none}#netline{font-weight:600}
+#leave{background:none;color:var(--roof);font-size:18px;min-height:44px;padding:0;text-decoration:underline;justify-self:start}
+.online .solo,.guest .rule,.guest #restart,.guest #reset{display:none}
+#score .bot b{color:#c3a3ff}
+#news{position:absolute;top:24%;left:0;right:0;text-align:center;font-size:32px;font-weight:800;line-height:1.1;text-shadow:0 2px 0 var(--ink),0 0 14px var(--ink)}
+#cross{position:absolute;left:50%;top:50%;width:0;height:0}
+#cross i{position:absolute;background:#fff;box-shadow:0 0 0 1px #2a1511b0}
+#cross i:nth-child(1){left:-1px;top:-12px;width:2px;height:7px}#cross i:nth-child(2){left:-1px;top:5px;width:2px;height:7px}
+#cross i:nth-child(3){top:-1px;left:-12px;height:2px;width:7px}#cross i:nth-child(4){top:-1px;left:5px;height:2px;width:7px}
+#mark{position:absolute;left:-23px;top:-23px;width:46px;height:46px;opacity:0}
+#red{position:absolute;inset:0;opacity:0;background:radial-gradient(ellipse at center,transparent 45%,#c0140cd0)}
+#warp{position:absolute;inset:0;opacity:0;background:radial-gradient(ellipse,#cfeaff40 0,#4aa8ffb0 60%,#123a8ae0)}
+#scope{position:absolute;inset:0;opacity:0;background:radial-gradient(circle at center,transparent 0 38vmin,#140a08 38.3vmin)}
+#hint{position:fixed;top:92px;left:50%;transform:translateX(-50%);width:max-content;max-width:90vw;background:#2a1511d9;color:#fff;padding:6px 14px;border-radius:6px;pointer-events:none}
+#hint:empty,body:not(.playing) #hint{display:none}
+.playing.touch #pads{display:block}
+#pads button{position:fixed;touch-action:none;user-select:none;-webkit-user-select:none}
+#fire,#jump{width:88px;height:88px;border-radius:50%;padding:0}
+#fire{right:20px;bottom:180px;background:#ff7a52}#jump{right:20px;bottom:80px}
+#pause{right:12px;top:12px;font-size:16px;min-height:44px}
+.touch #place{display:none}
+.touch #vitals{left:12px;bottom:auto;top:12px;width:110px;padding:8px 12px}.touch #vitals b{font-size:30px}
+.touch #guns{bottom:12px}.touch .gun{width:auto;padding:8px 12px;min-height:52px}.touch .gun span,.touch .gun kbd{display:none}
+@media(max-width:1180px){.gun{width:86px}.gun span{display:none}#vitals{width:130px}#place svg{display:none}#place{padding:10px 12px}}
+@media(max-width:640px){body:not(.touch) #place{display:none}}
+</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js"}}</script>
+</head>
+<body>
+<canvas id="view" aria-label="3D arena"></canvas>
+<div id="hud">
+  <div id="red"></div><div id="warp"></div><div id="scope"></div>
+  <div id="cross"><i></i><i></i><i></i><i></i><svg id="mark" viewBox="0 0 34 34" stroke="#ffd23c" stroke-width="3"><path d="M4 4l8 8M30 4l-8 8M4 30l8-8M30 30l-8-8"/></svg></div>
+  <div id="news" role="status"></div>
+  <div class="panel" id="score"><div><small>You</small><b id="mine">0</b></div><div class="bot"><small id="themLabel">Bot</small><b id="theirs">0</b></div><small id="ping"></small></div>
+  <div class="panel" id="vitals"><small>Health</small><b id="health">100</b><div id="track"><div id="bar"></div></div></div>
+  <div id="guns"></div>
+  <div class="panel" id="place">
+    <svg viewBox="-34 -23 68 46" aria-hidden="true"><path d="M-15 18H15" stroke="#ff7a52" stroke-width="5"/><path d="M-15-18H15" stroke="#3fc0c8" stroke-width="5"/><path d="M15 18a14 14 0 0 0 14-14v-8a14 14 0 0 0-14-14M-15 18a14 14 0 0 1-14-14v-8a14 14 0 0 1 14-14" fill="none" stroke="#f0e2c8" stroke-width="5"/><g id="dot"><circle r="4.5" fill="#ffd23c"/></g></svg>
+    <div class="wide"><small>Surface</small><b id="surface"></b></div>
+    <div class="wide"><small>Speed, m/s</small><b id="speed">0</b></div>
+  </div>
+</div>
+<div id="hint" role="status"></div>
+<div id="pads"><button id="fire">Fire</button><button id="jump">Jump</button><button id="pause">Pause</button></div>
+<main id="menu">
+  <h1>Duality</h1>
+  <p>Hunt the bot, or a friend, across floor, walls and roof. You run 20% faster on walls, yellow pads throw you to the opposite side, and the blue portals link the two far ends. Guns and health lie on the red floor and blue roof.</p>
+  <button id="start" disabled>Building arena…</button>
+  <section id="friends">
+    <button id="invite">Play a friend</button>
+    <div id="room" hidden><label for="link">Send this link to your friend<input id="link" readonly></label><button id="copy">Copy link</button></div>
+    <p id="netline" role="status"></p>
+    <button id="leave" hidden>Leave this match</button>
+  </section>
+  <label for="skill" class="solo">Bot<select id="skill"><option value="off">Off</option><option value="easy">Easy</option><option value="normal">Normal</option><option value="hard">Hard</option></select></label>
+  <dl>
+    <dt>W A S D</dt><dd>Move</dd><dt>Space</dt><dd>Jump. Press again just as you land to keep your speed</dd>
+    <dt>Left click</dt><dd>Fire (or F)</dd><dt>Right click</dt><dd>Sniper zoom (or Z)</dd>
+    <dt>1 2 3 4, wheel</dt><dd>Change weapon</dd><dt>V</dt><dd>First or third person</dd><dt>Esc or P</dt><dd>Pause</dd>
+  </dl>
+  <div id="tuning"></div>
+  <label class="check rule"><input type="checkbox" id="anywhere">Allow normal jumps on walls and roof</label>
+  <div class="row"><button id="restart">New match</button><button id="reset">Reset tuning</button></div>
+</main>
+<script>
+addEventListener('error', (e) => { document.getElementById('start').textContent = 'Could not start: ' + (e.message || 'Three.js did not load'); }, true);
+addEventListener('unhandledrejection', (e) => { if (e.reason) console.error(e.reason); });
+</script>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>

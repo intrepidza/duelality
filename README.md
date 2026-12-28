@@ -1,0 +1,19 @@
+# Duality
+
+Arena shooter prototype: curved walls you can run up, jump pads that flip you between floor and roof, portals between the far ends, four guns, a bot, and 1v1 matches by invite link.
+
+- `npm start` serves the game (Three.js loads from a CDN, there is no build step). `npm test` checks the movement rules.
+- `src/arena.js` is the level as one distance field. `src/sim.js` is movement, free of rendering and input so bots and a server can reuse it.
+- `src/game.js` is the match: weapons (`WEAPONS`), rockets, health, pickups and scores. Pickup and spawn positions are in `src/arena.js`.
+- `src/bot.js` plays through the same commands as a person (`SKILLS` sets difficulty). `src/nav.js` finds its routes over every surface.
+- `src/view.js`, `models.js`, `effects.js` and `mesh.js` draw. `src/surface.js` builds the arena's triangles. `src/sound.js` plays the recorded effects in `assets/sfx/` (made with ElevenLabs) and synthesises the rest.
+- `src/input.js` and `src/main.js` handle controls, HUD and tuning.
+- Movement values, including `jumpAnywhere`, are in `DEFAULTS` in `src/sim.js`.
+
+## Playing a friend
+
+"Play a friend" makes a link. The browser that made it runs the match, and the two connect directly over WebRTC, so the game needs only static hosting over HTTPS.
+
+- `src/duel.js` is the match over a network, with no networking in it. The guest predicts their own moves with the same `step` and `stepGame`, then corrects to the host's snapshots. The host checks guest shots against where the guest saw them. `test/duel.test.mjs` runs both sides over a slow, lossy fake line.
+- `src/link.js` makes the connection. PeerJS's free service introduces the players and supplies the relay for networks that block direct connections. Set `window.dualityPeer` to PeerJS options to use your own.
+- Raise `PROTOCOL` in `src/duel.js` when messages or game rules change, so mismatched versions refuse to play each other.

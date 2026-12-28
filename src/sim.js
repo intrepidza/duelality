@@ -1,0 +1,184 @@
+// Player movement. No rendering, input or clock in here: state + command + dt gives the next state,
+// so bots can drive it now and a server can later. State is plain JSON.
+import { add, mul, dot, len, cross, norm, flat, rot } from './vec.js';
+import { field, normal, project, surfacePoint, throughPortal, PADS, PAD_RADIUS, PORTALS, PORTAL_RADIUS, SPAWNS } from './arena.js';
+
+export const TICK = 1 / 125;
+// Body measurements at size 1, in metres above the feet.
+export const EYE = 1.6;
+const MAX_RISE = 14; // caps rocket jumps
+export const CENTRE = 0.9; // body centre above the feet; pad flips turn around it
+
+// Metres and seconds. Quake 3's own values at 32 units to the metre.
+export const DEFAULTS = {
+  speed: 10, accel: 10, airAccel: 1, friction: 6, stopSpeed: 3,
+  gravity: 25, jump: 8.4, padSpeed: 30, maxSpeed: 28,
+  wallBoost: 0.2, // extra run speed on walls: 0.2 is 20% faster
+  // Every hop needs its own press. Pressed up to hopEarly seconds before landing it fires on touchdown;
+  // friction starts hopLate seconds after landing. Between those, a hop keeps all its speed.
+  hopEarly: 0.12, hopLate: 0.06,
+  size: 1.4, // how big characters are: model, hit areas and eye height together
+  jumpAnywhere: true, // false: the jump key only works on the floor
+};
+
+export const spawn = ([x, z, side] = SPAWNS[0]) => ({
+  pos: surfacePoint({ x, z, side }), vel: [0, 0, 0], up: [0, -side, 0], fwd: norm([-x, 0, -z]), pitch: 0,
+  mode: 'ground', // ground | air | flip (crossing after a jump pad)
+  target: null, // up direction being flipped to
+  held: false, pressed: 99, landed: 99, // jump key down? seconds since it was pressed, and since landing
+  size: DEFAULTS.size,
+  portal: -1, // portal you came out of, ignored until stepped off
+  turns: 0, // times a portal or respawn has turned you round
+  pad: -1, // pad last used, ignored until stepped off
+});
+
+/** Turn up and heading together, so running over a curve never twists the view. */
+function turnUp(s, target, maxAngle) {
+  const c = Math.max(-1, Math.min(1, dot(s.up, target)));
+  const ang = Math.min(Math.acos(c), maxAngle);
+  if (ang < 1e-6) return;
+  // Exactly opposite has no unique axis: roll around the heading, which keeps you facing the same way.
+  const axis = c < -0.999 ? s.fwd : norm(cross(s.up, target));
+  s.up = norm(rot(s.up, axis, ang));
+  s.fwd = norm(flat(rot(s.fwd, axis, ang), s.up));
+}
+
+export function look(s, yaw, pitch) {
+  s.fwd = norm(flat(rot(s.fwd, s.up, yaw), s.up));
+  s.pitch = Math.max(-1.54, Math.min(1.54, s.pitch + pitch));
+}
+
+export const eye = (s) => add(s.pos, s.up, (s.mode === 'flip' ? EYE - CENTRE : EYE) * s.size);
+/** Feet position in every mode (during a flip, pos is the body centre). */
+export const feet = (s) => (s.mode === 'flip' ? add(s.pos, s.up, -CENTRE * s.size) : s.pos);
+export const viewDir = (s) => add(mul(s.fwd, Math.cos(s.pitch)), s.up, Math.sin(s.pitch));
+
+/** Push a player. Enough lift throws them into the air, but never far enough to change sides. */
+export function knock(s, push) {
+  if (s.mode === 'flip') return;
+  const lift = dot(push, s.up);
+  if (s.mode === 'ground') {
+    if (lift > 3) s.mode = 'air';
+    else push = flat(push, s.up);
+  }
+  s.vel = add(s.vel, push);
+  const rise = dot(s.vel, s.up);
+  if (rise > MAX_RISE) s.vel = add(s.vel, s.up, MAX_RISE - rise);
+}
+
+/** Run speed: the full boost on walls, easing in over the curves. */
+export function runSpeed(n, t) {
+  const wall = Math.max(0, Math.min(1, (0.85 - Math.abs(n[1])) / 0.15));
+  return t.speed * (1 + t.wallBoost * wall);
+}
+export const surfaceOf = (n) => (n[1] > 0.7 ? 'Floor' : n[1] < -0.7 ? 'Roof' : 'Wall');
+
+function accelerate(s, wish, wishSpeed, accel, dt) {
+  const gain = wishSpeed - dot(s.vel, wish);
+  if (gain > 0) s.vel = add(s.vel, wish, Math.min(accel * wishSpeed * dt, gain));
+}
+
+function wishDir(s, cmd, n) {
+  const w = add(mul(s.fwd, cmd.forward), cross(s.fwd, s.up), cmd.right);
+  const f = flat(w, n), l = len(f);
+  return l > 1e-4 ? { dir: mul(f, 1 / l), amount: Math.min(len(w), 1) } : { dir: [0, 0, 0], amount: 0 };
+}
+
+function touchedPad(s) {
+  if (field(s.pos) > 0.6) return -1;
+  return PADS.findIndex((p) => p.side * s.pos[1] > 3 && Math.hypot(s.pos[0] - p.x, s.pos[2] - p.z) < PAD_RADIUS);
+}
+
+function touchedPortal(s) {
+  if (field(s.pos) > 1) return -1;
+  return PORTALS.findIndex(([x]) => x * s.pos[0] > 0 && Math.abs(s.pos[0]) > 30 && Math.hypot(s.pos[1], s.pos[2]) < PORTAL_RADIUS);
+}
+
+/** Advance one tick. cmd: { forward, right: -1..1, jump: bool }. Returns 'jump', 'pad', 'portal', 'land' or null. */
+export function step(s, cmd, dt, t = DEFAULTS) {
+  let event = null;
+  s.pressed = cmd.jump && !s.held ? 0 : s.pressed + dt;
+  s.held = cmd.jump;
+  s.landed += dt;
+
+  if (s.mode === 'flip') {
+    s.vel = add(s.vel, s.target, -t.gravity * dt);
+    s.pos = add(s.pos, s.vel, dt);
+    turnUp(s, s.target, Math.PI * (t.padSpeed / 12) * dt);
+    const n = normal(s.pos);
+    if (field(s.pos) <= CENTRE * s.size && dot(s.vel, n) < 0) {
+      s.pos = project(s.pos);
+      s.vel = flat(s.vel, n);
+      s.mode = 'ground';
+      s.target = null;
+      s.landed = 0;
+      event = 'land';
+    }
+    return event;
+  }
+
+  let n = normal(s.pos);
+  if (s.mode === 'ground') {
+    const canJump = s.pressed <= t.hopEarly && (t.jumpAnywhere || surfaceOf(n) === 'Floor');
+    if (canJump) {
+      s.vel = add(s.vel, n, t.jump);
+      s.mode = 'air';
+      s.pressed = 99;
+      event = 'jump';
+    } else {
+      const v = len(s.vel);
+      if (v > 0 && s.landed > t.hopLate) s.vel = mul(s.vel, Math.max(v - Math.max(v, t.stopSpeed) * t.friction * dt, 0) / v);
+      const w = wishDir(s, cmd, n);
+      accelerate(s, w.dir, runSpeed(n, t) * w.amount, t.accel, dt);
+      const speed = len(s.vel);
+      s.pos = project(add(s.pos, s.vel, dt)); // always held to the surface
+      n = normal(s.pos);
+      s.vel = mul(norm(flat(s.vel, n)), speed); // curves redirect speed, never cost it
+    }
+  }
+  if (s.mode === 'air') {
+    // Gravity follows the nearest surface, but may only swing gradually: a jump can't swap floor for roof.
+    if (dot(n, s.up) < 0.2) n = s.up;
+    const w = wishDir(s, cmd, n);
+    accelerate(s, w.dir, t.speed * w.amount, t.airAccel, dt);
+    s.vel = add(s.vel, n, -t.gravity * dt);
+    s.pos = add(s.pos, s.vel, dt);
+    const head = eye(s);
+    if (field(head) < 0.4 && dot(s.vel, s.up) > 0 && dot(normal(head), s.up) < -0.3) s.vel = flat(s.vel, s.up); // bumped the far side
+    if (field(s.pos) <= 0) {
+      s.pos = project(s.pos);
+      n = normal(s.pos);
+      if (dot(s.vel, n) <= 0) {
+        s.vel = flat(s.vel, n);
+        s.mode = 'ground';
+        s.landed = 0;
+        event = 'land';
+      }
+    }
+  }
+  const v = len(s.vel);
+  if (v > t.maxSpeed) s.vel = mul(s.vel, t.maxSpeed / v);
+  turnUp(s, n, Math.acos(Math.max(-1, Math.min(1, dot(s.up, n)))) * (1 - Math.exp(-18 * dt)));
+
+  const portal = touchedPortal(s);
+  if (portal < 0) s.portal = -1;
+  else if (portal !== s.portal) {
+    for (const k of ['pos', 'vel', 'up', 'fwd']) s[k] = throughPortal(s[k]);
+    s.portal = 1 - portal;
+    s.turns++;
+    return 'portal';
+  }
+
+  const pad = touchedPad(s);
+  if (pad < 0) s.pad = -1;
+  else if (pad !== s.pad) {
+    s.pad = pad;
+    const away = [0, -PADS[pad].side, 0];
+    s.pos = add(s.pos, s.up, CENTRE * s.size);
+    s.vel = add(flat(s.vel, away), away, t.padSpeed);
+    s.target = mul(away, -1);
+    s.mode = 'flip';
+    event = 'pad';
+  }
+  return event;
+}

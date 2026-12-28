@@ -1,0 +1,327 @@
+import { createView, blend } from './view.js';
+import { createInput } from './input.js';
+import { createSound } from './sound.js';
+import { createBot } from './bot.js';
+import { buildNav } from './nav.js';
+import { createGame, stepGame, WEAPONS, WEAPON_KEYS } from './game.js';
+import { look, eye, surfaceOf, TICK, DEFAULTS } from './sim.js';
+import { normal } from './arena.js';
+import { add, len } from './vec.js';
+import { createHost, createGuest } from './duel.js';
+import { openRoom, joinRoom } from './link.js';
+
+const $ = (id) => document.getElementById(id);
+const canvas = $('view'), clock = () => performance.now() / 1000;
+// key, label, min, max, step, unit, shown as
+const SLIDERS = [
+  ['speed', 'Run speed', 5, 20, 0.5, ' m/s'], ['wallBoost', 'Wall-run boost', 0, 1, 0.05, '%', (v) => Math.round(v * 100)],
+  ['jump', 'Jump strength', 4, 14, 0.2, ' m/s'], ['gravity', 'Gravity', 10, 50, 1, ' m/s²'],
+  ['hopEarly', 'Hop timing window', 0.03, 0.3, 0.01, ' ms', (v) => Math.round(v * 1000)],
+  ['padSpeed', 'Pad speed', 12, 60, 1, ' m/s'], ['sens', 'Look sensitivity', 0.2, 4, 0.1, ''], ['fov', 'Field of view', 60, 100, 1, '°'],
+  ['size', 'Character size', 1, 2, 0.1, '×'],
+];
+const BASE = { ...DEFAULTS, sens: 1, fov: 75, bot: 'normal' };
+const tune = { ...BASE };
+try { Object.assign(tune, JSON.parse(localStorage.getItem('duality-tuning') || '{}')); } catch {}
+
+const nav = buildNav(), sound = createSound();
+// Online: net.duel runs the match. The host is player 0, as in a match against the bot, and the guest is player 1.
+let ME = 0, net = null, connecting = false, room = null, matches = 0;
+let w, bot, prev, pick = null, playing = false, third = false, locked = false, bank = 0;
+const snap = (p) => ({ eye: eye(p.s), up: p.s.up, fwd: p.s.fwd, pitch: p.s.pitch });
+const me = () => w.players[ME];
+const them = () => (net ? 'Your friend' : 'The bot');
+const rules = () => net?.rules ?? tune;
+function newMatch() {
+  if (net?.role === 'guest') return;
+  const alone = !net && tune.bot === 'off';
+  w = createGame(alone ? ['You'] : ['You', 'Rival'], 1 + Math.floor(Math.random() * 1e6));
+  bot = alone || net ? null : createBot(nav, tune.bot);
+  if (net) { net.duel = createHost(w, ++matches, net.link.send); net.duel.heard = clock(); }
+  begin();
+}
+function begin() {
+  prev = w.players.map(snap);
+  bank = 0;
+  pick = null;
+}
+newMatch();
+const view = createView(canvas, w);
+
+function pause() {
+  playing = false;
+  input.clear();
+  $('start').textContent = 'Resume';
+  document.body.classList.remove('playing');
+  if (document.pointerLockElement) document.exitPointerLock();
+}
+function play(e) {
+  playing = true;
+  document.body.classList.add('playing');
+  $('start').blur();
+  try { sound.start(); } catch {}
+  if (e.pointerType === 'touch') { document.body.classList.add('touch'); return; }
+  lock();
+}
+
+// Playing a friend
+const inviteCode = new URLSearchParams(location.search).get('join');
+let joining = inviteCode; // code of the match the main button joins, if any
+const LOST_AFTER = 6; // seconds of silence
+function status(text) { $('netline').textContent = text; }
+function showNet() {
+  document.body.classList.toggle('guest', net?.role === 'guest');
+  document.body.classList.toggle('online', !!net);
+  $('themLabel').textContent = net ? 'Friend' : 'Bot';
+  $('invite').hidden = !!room || !!net || !!joining;
+  $('room').hidden = !room || !!net;
+  $('leave').hidden = !room && !net;
+  $('leave').textContent = net ? 'Leave this match' : 'Cancel the invite';
+  if (!playing) $('start').textContent = joining ? 'Join your friend' : net ? 'Resume' : 'Play';
+}
+async function invite() {
+  $('invite').disabled = true;
+  status('Creating your match…');
+  try {
+    room = await openRoom({ isFull: () => !!net && clock() - net.duel.heard < 2, onJoin: hosting });
+    $('link').value = `${location.origin}${location.pathname}?join=${room.code}`;
+    status('Your friend can join any time. You can play the bot while you wait.');
+  } catch (e) { status(e.message); }
+  $('invite').disabled = false;
+  showNet();
+}
+function hosting(link) {
+  if (net) dropped(''); // the same friend, back after reloading
+  const mine = (net = { role: 'host', link });
+  newMatch();
+  link.tell({ type: 'welcome', rules: { ...tune } });
+  status('Your friend is in the match.');
+  say('Your friend joined', 3);
+  showNet();
+  return { onMessage: (t) => { if (net === mine) mine.duel.receive(t, clock()); }, onClose: () => { if (net === mine) dropped('Your friend left. The same link still works if they want to come back.'); } };
+}
+async function join() {
+  const code = joining;
+  status('Connecting to your friend…');
+  say('Connecting to your friend', 25);
+  $('start').disabled = connecting = true;
+  let mine = null;
+  const refused = { full: 'Your friend is already playing someone else.', version: 'You and your friend have different versions of the game. Both of you need to reload the page.' };
+  try {
+    const link = await joinRoom(code, {
+      onTell(m) {
+        if (refused[m.type]) { status(refused[m.type]); link.close(); }
+        if (m.type === 'rules') mine.rules = { ...DEFAULTS, ...m.rules };
+        if (m.type !== 'welcome') return;
+        net = mine = { role: 'guest', link, duel: createGuest(link.send), rules: { ...DEFAULTS, ...m.rules } };
+        net.duel.heard = clock();
+        joining = null;
+        ME = 1;
+        w = net.duel.w;
+        bot = null;
+        begin();
+        status('You are in your friend’s match.');
+        showNet();
+      },
+      onMessage(text) {
+        if (!mine || net !== mine) return;
+        for (const e of mine.duel.receive(text, clock(), mine.rules)) react(e);
+        if (mine.duel.moved) prev[ME] = { ...prev[ME], eye: add(prev[ME].eye, mine.duel.moved) };
+        else prev[ME] = snap(me());
+      },
+      onClose() {
+        if (net === mine && mine) dropped('The connection to your friend ended.');
+        else if (!mine) pause();
+        showNet();
+      },
+    });
+  } catch (e) { status(e.message); say('', 0); pause(); }
+  $('start').disabled = connecting = false;
+  showNet();
+}
+/** The other player is gone. The host goes back to the bot; the guest can try to join again. */
+function dropped(text) {
+  const was = net;
+  net = null;
+  was.link.close();
+  if (was.role === 'guest') { joining = inviteCode; ME = 0; pause(); }
+  newMatch();
+  status(text);
+  if (text) say(text.split('.')[0], 3);
+  showNet();
+}
+function leave() {
+  joining = null;
+  room?.close();
+  room = null;
+  if (net) dropped('');
+  joining = null;
+  if (inviteCode) history.replaceState(null, '', location.pathname);
+  status('');
+  showNet();
+}
+$('invite').addEventListener('click', invite);
+$('leave').addEventListener('click', leave);
+$('link').addEventListener('focus', (e) => e.target.select());
+$('copy').addEventListener('click', async () => {
+  try { await navigator.clipboard.writeText($('link').value); $('copy').textContent = 'Copied'; } catch { $('link').focus(); $('copy').textContent = 'Press Ctrl+C'; }
+  setTimeout(() => ($('copy').textContent = 'Copy link'), 2000);
+});
+addEventListener('pagehide', () => net?.link.close());
+async function lock() {
+  try { await canvas.requestPointerLock(); } catch { lockRefused(); }
+}
+function lockRefused() { if (playing) $('hint').textContent = 'Click the arena to capture the mouse, or hold and drag to look and press F to fire. P pauses.'; }
+document.addEventListener('pointerlockerror', lockRefused);
+canvas.addEventListener('click', (e) => { if (playing && !locked && e.pointerType !== 'touch') lock(); });
+document.addEventListener('pointerlockchange', () => {
+  const now = document.pointerLockElement === canvas;
+  if (locked && !now && playing) pause();
+  locked = now;
+  if (now) $('hint').textContent = '';
+});
+
+const zooming = () => input.zoom() && me().weapon === 'sniper' && !me().dead;
+function cycle(by) {
+  const have = WEAPON_KEYS.filter((k) => me().owned[k] && me().ammo[k]), i = have.indexOf(pick ?? me().weapon);
+  if (have.length) pick = have[(i + by + have.length) % have.length];
+}
+const input = createInput(canvas, { jump: $('jump'), fire: $('fire') }, {
+  active: () => playing,
+  onLook(dx, dy) {
+    if (me().dead) return;
+    const k = 0.0022 * tune.sens * (zooming() ? 0.3 : 1);
+    look(me().s, -dx * k, -dy * k);
+    look(prev[ME], -dx * k, -dy * k); // turn both snapshots so looking never waits for a tick
+  },
+  onWheel: cycle,
+  onKey(code) {
+    if (code === 'KeyV') third = !third;
+    if (code === 'KeyQ') cycle(1);
+    if (/^Digit[1-4]$/.test(code)) pick = WEAPON_KEYS[code[5] - 1];
+    if (code === 'KeyP' || code === 'Escape') pause();
+  },
+});
+$('start').addEventListener('click', (e) => { play(e); if (joining) join(); });
+$('pause').addEventListener('click', pause);
+$('restart').addEventListener('click', () => { newMatch(); if (!net) $('start').textContent = 'Play'; });
+
+// Tuning
+$('tuning').innerHTML = SLIDERS.map(([k, label, min, max, st]) => `<label for="t-${k}"${k in DEFAULTS ? ' class="rule"' : ''}>${label}<output id="o-${k}"></output><input type="range" id="t-${k}" min="${min}" max="${max}" step="${st}"></label>`).join('');
+function showTuning() {
+  for (const [k, , , , , unit, as = (v) => v] of SLIDERS) { $('t-' + k).value = tune[k]; $('o-' + k).textContent = as(tune[k]) + unit; }
+  $('anywhere').checked = tune.jumpAnywhere;
+  $('skill').value = tune.bot;
+}
+function changed() { try { localStorage.setItem('duality-tuning', JSON.stringify(tune)); } catch {} showTuning(); if (net?.role === 'host') net.link.tell({ type: 'rules', rules: { ...tune } }); }
+for (const [k] of SLIDERS) $('t-' + k).addEventListener('input', (e) => { tune[k] = +e.target.value; changed(); });
+$('anywhere').addEventListener('change', (e) => { tune.jumpAnywhere = e.target.checked; changed(); });
+$('skill').addEventListener('change', (e) => { tune.bot = e.target.value; changed(); newMatch(); });
+$('reset').addEventListener('click', () => { Object.assign(tune, BASE, { bot: tune.bot }); changed(); });
+showTuning();
+if (self !== top) $('friends').hidden = true; // pages shown inside another site can't make direct connections
+showNet();
+
+// HUD
+$('guns').innerHTML = WEAPON_KEYS.map((k, i) => `<button class="gun" id="g-${k}" aria-label="${WEAPONS[k].name}"><kbd>${i + 1}</kbd><span>${WEAPONS[k].name}</span><b></b></button>`).join('');
+for (const k of WEAPON_KEYS) $('g-' + k).addEventListener('pointerdown', () => (pick = k));
+let markFor = 0, redness = 0, newsFor = 0, warp = 0;
+const say = (text, seconds = 2) => { $('news').textContent = text; newsFor = seconds; };
+
+function react(e) {
+  const ear = { eye: eye(me().s), up: me().s.up, fwd: me().s.fwd }, mine = e.who === ME;
+  const at = e.pos ?? (mine || e.who === undefined ? null : eye(w.players[e.who].s));
+  if (e.type === 'start') { begin(); say('Fight!'); return; }
+  if (e.type === 'spawn' || e.type === 'portal') prev[e.who] = snap(w.players[e.who]);
+  view.show(e, w, { me: ME, third });
+  if (e.type === 'shot') sound.play(e.weapon, at, ear);
+  else if (e.type === 'bounce') sound.play('bounce', at, ear, Math.min(1, e.speed / 9));
+  else if (e.type === 'pickup') {
+    sound.play(e.kind === 'health' ? 'health' : 'gun', at, ear);
+    if (mine) say(e.kind === 'health' ? '+25 health' : WEAPONS[e.kind].name, 1.2);
+  } else if (e.type === 'hurt') {
+    if (mine) { redness = Math.min(1, redness + 0.25 + e.damage / 100); sound.play('hurt', null, ear); }
+    else if (e.by === ME) { markFor = e.head ? 0.3 : 0.2; sound.play(e.head ? 'head' : 'hit', null, ear); }
+  } else if (e.type === 'kill') {
+    sound.play(mine ? 'death' : 'kill', null, ear);
+    say(e.who === e.by ? (mine ? 'You blew yourself up' : `${them()} went up in smoke`) : mine ? `${them()} fragged you` : `${e.head ? 'Headshot! ' : ''}You fragged ${them().toLowerCase()}`);
+  } else if (e.type === 'spawn') { if (mine) pick = null; }
+  else if (e.type === 'portal') { if (mine) warp = 1; sound.play('portal', at, ear); }
+  else sound.play(e.type, at, ear);
+}
+
+function hud(dt, cross) {
+  const p = me(), n = normal(p.s.pos);
+  $('speed').textContent = len(p.s.vel).toFixed(1);
+  $('surface').textContent = p.s.mode === 'flip' ? 'Flipping' : surfaceOf(n);
+  // Cross-section dial: the dot climbs from floor (bottom) round the wall to the roof (top).
+  $('dot').setAttribute('transform', `translate(${Math.max(-21, Math.min(21, Math.hypot(n[0], n[2]) * 30))} ${n[1] * 13})`);
+  $('health').textContent = p.health;
+  $('bar').style.width = p.health + '%';
+  $('vitals').classList.toggle('low', p.health <= 25);
+  for (const k of WEAPON_KEYS) {
+    const el = $('g-' + k);
+    el.className = `gun${p.owned[k] ? '' : ' none'}${p.weapon === k ? ' on' : ''}`;
+    el.lastChild.textContent = p.owned[k] ? p.ammo[k] : '–';
+  }
+  $('score').hidden = w.players.length < 2;
+  $('mine').textContent = p.frags;
+  $('theirs').textContent = w.players[1 - ME]?.frags ?? 0;
+  const silent = net ? clock() - net.duel.heard : 0;
+  if (silent > 1) say("Waiting for your friend’s connection", 0.2);
+  $('ping').textContent = net?.duel.ping ? `${net.duel.ping} ms` : '';
+  markFor -= dt; newsFor -= dt; redness = Math.max(0, redness - dt * 1.6); warp = Math.max(0, warp - dt * 3.5);
+  $('warp').style.opacity = warp;
+  if (newsFor <= 0) $('news').textContent = p.dead ? 'Respawning' : '';
+  $('mark').style.opacity = markFor > 0 ? 1 : 0;
+  $('red').style.opacity = p.dead ? 0.8 : redness;
+  $('scope').style.opacity = zooming() ? 1 : 0;
+  $('cross').style.transform = `translate(${cross[0]}px, ${cross[1]}px)`;
+  $('cross').style.visibility = p.dead ? 'hidden' : '';
+}
+
+function advance(dt) {
+  bank = Math.min(bank + dt, 0.1);
+  if (net && clock() - net.duel.heard > LOST_AFTER) dropped(net.role === 'host' ? 'Lost the connection to your friend. The same link still works if they want to come back.' : 'Lost the connection to your friend.');
+  const guest = net?.role === 'guest' ? net.duel : null;
+  guest?.pass(dt);
+  while (bank >= TICK) {
+    prev = w.players.map(snap);
+    const mine = { ...input.command(), weapon: pick };
+    if (pick === me().weapon || !me().ammo[pick]) pick = null;
+    const events = guest ? guest.step(mine, clock(), rules()) : net ? net.duel.step(mine, tune) : stepGame(w, w.players.map((p) => (p.id === ME ? mine : bot(w, p, TICK))), TICK, tune);
+    for (const e of events) react(e);
+    bank -= TICK;
+  }
+  guest?.flush();
+}
+// An online match never stops for one player's menu.
+const running = () => !!net || (playing && !connecting);
+let time = 0;
+function draw(dt) {
+  time += dt;
+  const alpha = bank / TICK, poses = w.players.map((p, i) => blend(prev[i], snap(p), alpha));
+  if (net?.role === 'guest') {
+    poses[1 - ME] = snap(w.players[1 - ME]); // already smoothed
+    poses[ME].eye = add(poses[ME].eye, net.duel.slip);
+  }
+  const mine = poses[ME];
+  sound.rockets(running() ? w.rockets : [], mine);
+  hud(dt, view.render(w, poses, time, running() ? dt : 0, { me: ME, alpha, third, fov: tune.fov, zoom: zooming() }));
+}
+let last = performance.now();
+function frame(now) {
+  const dt = Math.min((now - last) / 1000, 0.1);
+  last = now;
+  if (running()) advance(dt);
+  if (!document.hidden) draw(dt);
+}
+function loop(now) { frame(now); requestAnimationFrame(loop); }
+// Browsers stop drawing hidden tabs. A worker's timer keeps an online match going for the other player.
+const ticker = new Worker(URL.createObjectURL(new Blob(['setInterval(() => postMessage(0), 16)'], { type: 'text/javascript' })));
+ticker.onmessage = () => { if (document.hidden && net) frame(performance.now()); };
+$('start').disabled = false;
+$('start').textContent = joining ? 'Join your friend' : 'Play';
+const testing = new URLSearchParams(location.search).get('test');
+if (testing !== null) window.game = { get w() { return w; }, get net() { return net; }, get ME() { return ME; }, sound, tick(n) { for (let i = 0; i < n; i++) advance(TICK); }, draw, sync() { prev = w.players.map(snap); }, set third(v) { third = v; }, get playing() { return playing; } };
+if (testing === null || testing === 'live') requestAnimationFrame(loop);

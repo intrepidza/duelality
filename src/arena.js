@@ -1,0 +1,112 @@
+// The arena is one signed distance field: positive in open air, zero on the surface, negative in rock.
+// Collision, gravity and the visible mesh all come from it, so they can't disagree.
+import { mul, add, norm } from './vec.js';
+
+export const HALF_HEIGHT = 7;
+export const CURVE = 6; // radius of every floor-to-wall and wall-to-roof curve
+export const BOUNDS = { min: [-40, -8.4, -32], max: [40, 8.4, 32] };
+
+// Keep at least 2 * CURVE of open floor between any two walls, or their curves meet in a crease.
+const ROOMS = [[38, 18, 11], [19, 30, 11]]; // half x, half z, corner radius
+const PILLARS = [[-24, 0, 2], [24, 0, 2]]; // x, z, radius
+const SPINE = { halfLength: 9, radius: 1.2 }; // free-standing wall along z through the centre
+const FLOOR_HILLS = [[0, 20, 7, 1.5], [0, -20, 7, 1.5]]; // x, z, radius, height
+const ROOF_HILLS = [[12, 0, 6.5, 1.4], [-12, 0, 6.5, 1.4]];
+
+// side: -1 = on the floor, 1 = on the roof. The roof set mirrors the floor set.
+export const PAD_RADIUS = 1.6;
+export const PADS = [
+  [12, 11, -1], [-12, -11, -1], [24, -11, -1], [-24, 11, -1],
+  [12, -11, 1], [-12, 11, 1], [24, 11, 1], [-24, -11, 1],
+].map(([x, z, side]) => ({ x, z, side }));
+
+const room = (x, z, [hx, hz, r]) => {
+  const qx = Math.abs(x) - hx + r, qz = Math.abs(z) - hz + r;
+  return r - Math.hypot(Math.max(qx, 0), Math.max(qz, 0)) - Math.min(Math.max(qx, qz), 0);
+};
+const smoothMax = (a, b, k) => {
+  const h = Math.max(k - Math.abs(a - b), 0) / k;
+  return Math.max(a, b) + (h * h * k) / 4;
+};
+const hills = (x, z, list) => {
+  let y = 0;
+  for (const [hx, hz, r, h] of list) {
+    const t = ((x - hx) ** 2 + (z - hz) ** 2) / (r * r);
+    if (t < 1) y += h * (1 - t) ** 2;
+  }
+  return y;
+};
+
+/** Distance to the nearest wall on the floor plan. */
+function plan(x, z) {
+  let s = smoothMax(room(x, z, ROOMS[0]), room(x, z, ROOMS[1]), 6);
+  for (const [px, pz, r] of PILLARS) s = Math.min(s, Math.hypot(x - px, z - pz) - r);
+  const along = Math.max(Math.abs(z) - SPINE.halfLength, 0);
+  return Math.min(s, Math.hypot(x, along) - SPINE.radius);
+}
+
+export function field(p) {
+  const [x, y, z] = p;
+  const v = Math.min(y + HALF_HEIGHT - hills(x, z, FLOOR_HILLS), HALF_HEIGHT - hills(x, z, ROOF_HILLS) - y);
+  const a = CURVE - plan(x, z), b = CURVE - v;
+  return CURVE - Math.hypot(Math.max(a, 0), Math.max(b, 0)) - Math.min(Math.max(a, b), 0);
+}
+
+export function gradient(p) {
+  const e = 0.01, [x, y, z] = p;
+  return [
+    (field([x + e, y, z]) - field([x - e, y, z])) / (2 * e),
+    (field([x, y + e, z]) - field([x, y - e, z])) / (2 * e),
+    (field([x, y, z + e]) - field([x, y, z - e])) / (2 * e),
+  ];
+}
+/** Unit direction away from the nearest surface: "up" for anyone standing there. */
+export const normal = (p) => norm(gradient(p));
+
+/** Move a nearby point exactly onto the surface. */
+export function project(p, steps = 3) {
+  for (let i = 0; i < steps; i++) {
+    const g = gradient(p), gg = g[0] ** 2 + g[1] ** 2 + g[2] ** 2;
+    if (gg < 1e-6) break;
+    p = add(p, mul(g, -field(p) / gg));
+  }
+  return p;
+}
+
+/** Distance along a ray (unit `dir`) to the first surface, up to `max`. */
+export function raycast(from, dir, max = 150) {
+  let t = 0;
+  while (t < max) {
+    const d = field(add(from, dir, t));
+    if (d < 0.01) return t;
+    t += Math.max(d, 0.02);
+  }
+  return max;
+}
+
+// A linked pair on the far end walls. The arena looks the same turned half way round its vertical axis,
+// so going through is exactly that turn: x and z flip, and your speed and heading carry on.
+export const PORTAL_RADIUS = 2.2;
+export const PORTALS = [[37.5, 0, 0], [-37.5, 0, 0]];
+export const throughPortal = ([x, y, z]) => [-x, y, -z];
+
+// Guns and health sit only on the flat red floor and blue roof, never on the cream walls.
+export const PICKUPS = [
+  ['rocket', 0, -20, -1], ['rocket', 0, 20, 1],
+  ['sniper', 12, 0, -1], ['sniper', -12, 0, 1],
+  ['machine', -24, -11, -1], ['machine', 24, -11, 1],
+  ['grenade', 24, 11, -1], ['grenade', -24, 11, 1],
+  ['health', 0, 20, -1], ['health', -12, 0, -1], ['health', 17, -11, -1],
+  ['health', 0, -20, 1], ['health', 12, 0, 1], ['health', -17, 11, 1],
+].map(([kind, x, z, side]) => ({ kind, x, z, side }));
+
+// x, z, side
+export const SPAWNS = [
+  [8, 14, -1], [-8, -14, -1], [17, 6, -1], [-17, -6, -1],
+  [-8, 14, 1], [8, -14, 1], [-17, -6, 1], [17, 6, 1],
+];
+
+/** Point on the floor (side -1) or roof (side 1) at x, z. */
+export const surfacePoint = ({ x, z, side }) => project([x, side * (HALF_HEIGHT - 0.5), z], 5);
+export const padPoint = surfacePoint;
+export const portalPoint = (i) => project(PORTALS[i], 5);
