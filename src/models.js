@@ -98,19 +98,3 @@ export function plasmaBall(radius) {
   shell(radius * 1.35, GUN_COLOURS.plasma, 0.22);
   return g;
 }
-
-export function fighter(colour, visor) {
-  const { g, part, box } = builder(), suit = lit(colour, 0.5), dark = lit(DARK, 0.4);
-  part(new THREE.CapsuleGeometry(0.3, 0.45, 6, 16), suit, 0, 1.0, 0);
-  part(new THREE.SphereGeometry(0.25, 20, 16), suit, 0, 1.62, 0);
-  box(0.38, 0.13, 0.2, glow(visor), 0, 1.65, -0.15);
-  box(0.4, 0.45, 0.2, dark, 0, 1.12, 0.32);
-  const legs = [-0.16, 0.16].map((x) => part(new THREE.CapsuleGeometry(0.11, 0.5, 4, 10).translate(0, -0.3, 0), dark, x, 0.72, 0));
-  const hands = new THREE.Group();
-  hands.position.set(0.3, 1.2, -0.25);
-  const guns = Object.fromEntries(Object.keys(GUN_COLOURS).map((k) => [k, gun(k)]));
-  for (const k in guns) hands.add(guns[k]);
-  g.add(hands);
-  const shadow = new THREE.Mesh(new THREE.CircleGeometry(0.55, 24), new THREE.MeshBasicMaterial({ color: '#1a0f0d', transparent: true, opacity: 0.35, depthWrite: false }));
-  return { group: g, legs, hands, guns, shadow };
-}

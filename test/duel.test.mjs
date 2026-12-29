@@ -97,3 +97,11 @@ test('both sides settle on the same match after rough play on a bad line, and a 
   net.run(0.5, undefined, () => ({ ...idle, forward: 1 }));
   assert.ok(len(net.host.w.players[1].s.vel) > 1, 'the guest can move in the new match');
 });
+
+test('both sides of an online match show the same characters', () => {
+  const net = online();
+  net.host.w.players[0].look = 'cannonball';
+  net.host.w.players[1].look = 'slipstream';
+  net.run(1);
+  assert.deepEqual(net.guest.w.players.map((p) => p.look), ['cannonball', 'slipstream']);
+});

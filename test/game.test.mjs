@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createGame, stepGame, hurt, WEAPONS } from '../src/game.js';
+import { createGame, stepGame, hurt, WEAPONS, CHARACTERS } from '../src/game.js';
 import { buildNav } from '../src/nav.js';
 import { createBot } from '../src/bot.js';
 import { field, normal, project, surfacePoint, portalPoint, PADS, PAD_RADIUS, BOOSTS, PICKUPS, PORTAL_RADIUS, SPAWNS } from '../src/arena.js';
@@ -244,4 +244,14 @@ test('the bot takes the portal when it is the quick way to a player at the other
   let used = false;
   for (let i = 0; i < 5 / TICK && !used; i++) { stepGame(w, [idle, bot(w, w.players[1], TICK)], TICK); used = w.events.some((e) => e.type === 'portal' && e.who === 1); }
   assert.ok(used);
+});
+
+test('every character turns up on either side, and two players never share one', () => {
+  const seen = [new Set(), new Set()];
+  for (let seed = 1; seed <= 100; seed++) {
+    const [a, b] = createGame(['A', 'B'], seed).players;
+    assert.notEqual(a.look, b.look);
+    seen[0].add(a.look); seen[1].add(b.look);
+  }
+  for (const s of seen) assert.deepEqual([...s].sort(), [...CHARACTERS].sort());
 });

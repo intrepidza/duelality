@@ -1,11 +1,12 @@
 // Everything drawn: arena, pads, portals, pickups, players, guns and effects. Reads game state and never changes it.
 import * as THREE from 'three';
 import { arenaGeometry } from './mesh.js';
-import { gun, healthKit, rocket, grenade, plasmaBall, fighter, GUN_COLOURS } from './models.js';
+import { gun, healthKit, rocket, grenade, plasmaBall, GUN_COLOURS } from './models.js';
+import { gladiator, pose as poseGladiator, arenaReflections } from './gladiators.js';
 import { createEffects } from './effects.js';
 import { createPortal, PORTAL } from './portal.js';
 import { PADS, PAD_RADIUS, BOOSTS, PORTALS, padPoint, portalPoint, normal, field, project } from './arena.js';
-import { add, mul, cross, len, lerp, norm, flat } from './vec.js';
+import { add, mul, dot, cross, len, lerp, norm, flat } from './vec.js';
 import { EYE, TICK, eye } from './sim.js';
 import { trace, WEAPONS, WEAPON_KEYS } from './game.js';
 
@@ -103,7 +104,8 @@ function boostMesh(pad) {
   return { group: g, arrows };
 }
 
-const TEAM = [['#f4f0e6', PAD], ['#7b3fe4', '#7dffb0']]; // suit, visor: you, then your opponent
+// You, then your opponent, whichever characters you are.
+const TEAM = [{ paint: '#f3ead6', suit: '#1d4aa3', glow: PAD }, { paint: '#7a3df0', suit: '#2a1f52', glow: '#7dffb0' }];
 const HOLD = { machine: [0.2, -0.17, -0.5], rocket: [0.21, -0.18, -0.5], sniper: [0.18, -0.17, -0.5], grenade: [0.2, -0.17, -0.5], shotgun: [0.2, -0.17, -0.5], plasma: [0.21, -0.18, -0.52] }, HELD_SCALE = 0.72, HELD_FOV = 55;
 const KICK = { machine: 0.025, rocket: 0.13, grenade: 0.09, sniper: 0.16, shotgun: 0.17, plasma: 0.035 };
 
@@ -143,8 +145,20 @@ export function createView(canvas, w0) {
   const ripple = (p) => portals[p[0] > 0 ? 0 : 1].ripple(p);
   const pickups = w0.pickups.map(pickupMesh);
   for (const p of pickups) scene.add(p.group);
-  const fighters = TEAM.map(([suit, visor]) => fighter(suit, visor));
-  for (const f of fighters) scene.add(f.group, f.shadow);
+  const reflections = arenaReflections(renderer), fighters = new Map();
+  /** The model for a side and a character, built the first time it is needed. */
+  function fighter(side, look) {
+    const key = side + look;
+    if (!fighters.has(key)) {
+      const body = gladiator(look, TEAM[side], reflections), group = new THREE.Group(), guns = Object.fromEntries(WEAPON_KEYS.map((k) => [k, gun(k)]));
+      group.add(body.root);
+      body.hands.add(...Object.values(guns));
+      const shadow = new THREE.Mesh(new THREE.CircleGeometry(0.55, 24), new THREE.MeshBasicMaterial({ color: '#1a0f0d', transparent: true, opacity: 0.35, depthWrite: false }));
+      scene.add(group, shadow);
+      fighters.set(key, { body, group, guns, shadow });
+    }
+    return fighters.get(key);
+  }
   const shots = new Map(), fx = createEffects(scene);
 
   // Your own gun is drawn last in a scene of its own, so it never pokes into a wall.
@@ -155,18 +169,16 @@ export function createView(canvas, w0) {
 
   const aim = (obj, right, up, back) => obj.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(V(right), V(up), V(back)));
 
-  function drawFighter(f, p, pose, time, visible) {
-    f.group.visible = f.shadow.visible = visible;
-    if (!visible) return;
+  function drawFighter(f, p, pose, time, dt) {
+    f.group.visible = f.shadow.visible = true;
     const { up, fwd } = pose, size = p.s.size, foot = add(pose.eye, up, -EYE * size);
     f.group.position.set(...foot);
     f.group.scale.setScalar(size);
     f.shadow.scale.setScalar(size);
     aim(f.group, cross(fwd, up), up, mul(fwd, -1));
-    f.hands.rotation.x = pose.pitch;
     for (const k of WEAPON_KEYS) f.guns[k].visible = k === p.weapon;
-    const moving = p.s.mode === 'ground' ? Math.min(len(p.s.vel) / 8, 1) : 0.15;
-    f.legs.forEach((l, i) => (l.rotation.x = Math.sin((time * 13) / Math.sqrt(size) + i * Math.PI) * 0.8 * moving));
+    const along = flat(p.s.vel, up), speed = len(along), way = speed > 0.01 ? [dot(along, cross(fwd, up)) / speed, -dot(along, fwd) / speed] : [0, -1];
+    poseGladiator(f.body, time, dt / Math.sqrt(size), { speed, way, grounded: p.s.mode === 'ground', pitch: pose.pitch, weapon: p.weapon });
     const s = project(foot, 4), n = normal(s);
     f.shadow.position.set(...add(s, n, 0.03));
     f.shadow.quaternion.setFromUnitVectors(V([0, 0, 1]), V(n));
@@ -195,7 +207,8 @@ export function createView(canvas, w0) {
     camera.updateMatrixWorld();
 
     clock.value = time;
-    fighters.forEach((f, i) => { const id = i ? 1 - me : me, p = w.players[id]; drawFighter(f, p, poses[id], time + i, !!p && !p.dead && (id !== me || third)); });
+    for (const f of fighters.values()) f.group.visible = f.shadow.visible = false;
+    for (const p of w.players) if (!p.dead && (p.id !== me || third)) drawFighter(fighter(p.id === me ? 0 : 1, p.look), p, poses[p.id], time + p.id, dt);
     for (const p of pads) p.rings.forEach((r, i) => {
       const t = (time * 0.7 + i / 4) % 1;
       r.position.y = 0.15 + t * t * 4.5;
@@ -255,7 +268,7 @@ export function createView(canvas, w0) {
     const dir = add(mul(s.fwd, Math.cos(s.pitch)), s.up, Math.sin(s.pitch)), top = add(mul(s.up, Math.cos(s.pitch)), s.fwd, -Math.sin(s.pitch));
     const from = eye(s), k = s.size;
     if (p.id === me && !third) return add(add(add(from, right, muzzle[0]), top, muzzle[1]), dir, -muzzle[2]);
-    return add(add(add(from, right, 0.3 * k), s.up, -0.38 * k), dir, 0.8 * k);
+    return add(add(add(from, right, 0.13 * k), s.up, -0.3 * k), dir, 0.9 * k);
   }
 
   function show(event, w, { me = 0, third = false } = {}) {
@@ -272,13 +285,13 @@ export function createView(canvas, w0) {
         }
         if (via) for (const p of via) ripple(p);
         if (hit === null) fx.sparks(add(to, normal(to), 0.05), '#fff0c8', event.weapon === 'sniper' ? 12 : many ? 2 : 4);
-        else fx.sparks(to, team(hit)[0], many ? 2 : 6, 3);
+        else fx.sparks(to, team(hit).paint, many ? 2 : 6, 3);
       }
     }
     if (event.type === 'explode') { if (event.ball) fx.plasma(event.pos, GUN_COLOURS.plasma, WEAPONS.plasma.balls[event.ball - 1].splash); else fx.explosion(event.pos); }
     if (event.type === 'warp') for (const p of [event.from, event.pos]) { ripple(p); fx.sparks(p, '#a9dcff', 10, 4, 0.08); }
     if (event.type === 'portal') PORTALS.forEach((_, i) => { ripple(portalPoint(i)); const q = portalPoint(i); fx.sparks(add(q, normal(q), 0.6), '#a9dcff', 22, 6, 0.1); fx.burst(add(q, normal(q), 0.4), PORTAL, 2.4); });
-    if (event.type === 'kill') { fx.sparks(event.pos, team(event.who)[0], 40, 7, 0.2); fx.sparks(event.pos, team(event.who)[1], 14, 6, 0.12); }
+    if (event.type === 'kill') { fx.sparks(event.pos, team(event.who).paint, 40, 7, 0.2); fx.sparks(event.pos, team(event.who).glow, 14, 6, 0.12); }
   }
   return { render, show };
 }

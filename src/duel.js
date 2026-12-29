@@ -1,11 +1,11 @@
 // Two players over a network, with no networking in here: messages go out through send() and come in through receive().
 // The host runs the real match. The guest sends commands, runs the same code ahead to show their own moves at once,
 // then corrects itself whenever the host's version arrives. Messages may be lost, late or out of order.
-import { createGame, stepGame, WEAPON_KEYS } from './game.js';
+import { createGame, stepGame, WEAPON_KEYS, CHARACTERS } from './game.js';
 import { eye, TICK, EYE, CENTRE } from './sim.js';
 import { add, len, lerp, norm, flat } from './vec.js';
 
-export const PROTOCOL = 2; // raise when messages change, so two different versions refuse to play
+export const PROTOCOL = 3; // raise when messages change, so two different versions refuse to play
 const SNAPSHOT_EVERY = 3; // ticks
 const RESEND = 14; // recent commands repeated in every message, to ride out losses
 const REMEMBER = 50; // ticks of history the host can look back through for a guest's shot
@@ -18,10 +18,10 @@ const encode = (m) => JSON.stringify(m, short);
 const packBody = (s) => [s.pos, s.vel, s.up, s.fwd, s.pitch, MODES.indexOf(s.mode), s.target, +s.held, Math.min(s.pressed, 99), Math.min(s.landed, 99), s.size, s.portal, s.pad, s.turns];
 const unpackBody = ([pos, vel, up, fwd, pitch, mode, target, held, pressed, landed, size, portal, pad, turns]) =>
   ({ pos, vel, up, fwd, pitch, mode: MODES[mode], target, held: !!held, pressed, landed, size, portal, pad, turns });
-const packPlayer = (p) => [packBody(p.s), p.health, WEAPON_KEYS.indexOf(p.weapon), p.cool, p.dead, WEAPON_KEYS.map((k) => (p.owned[k] ? p.ammo[k] : -1)), p.frags, p.shots, p.balls, p.rest];
+const packPlayer = (p) => [packBody(p.s), p.health, WEAPON_KEYS.indexOf(p.weapon), p.cool, p.dead, WEAPON_KEYS.map((k) => (p.owned[k] ? p.ammo[k] : -1)), p.frags, p.shots, p.balls, p.rest, CHARACTERS.indexOf(p.look)];
 const byWeapon = (f) => Object.fromEntries(WEAPON_KEYS.map((k, i) => [k, f(i)]));
-const unpackPlayer = ([s, health, weapon, cool, dead, ammo, frags, shots, balls, rest]) =>
-  ({ s: unpackBody(s), health, weapon: WEAPON_KEYS[weapon], cool, dead, frags, shots, balls, rest, owned: byWeapon((i) => ammo[i] >= 0), ammo: byWeapon((i) => Math.max(0, ammo[i])) });
+const unpackPlayer = ([s, health, weapon, cool, dead, ammo, frags, shots, balls, rest, look]) =>
+  ({ s: unpackBody(s), health, weapon: WEAPON_KEYS[weapon], cool, dead, frags, shots, balls, rest, look: CHARACTERS[look], owned: byWeapon((i) => ammo[i] >= 0), ammo: byWeapon((i) => Math.max(0, ammo[i])) });
 
 const packCommand = (c) => [c.n, c.forward, c.right, +c.jump + 2 * +c.fire, WEAPON_KEYS.indexOf(c.weapon), ...c.aim, c.pitch, c.turns, c.view];
 const unpackCommand = ([n, forward, right, keys, weapon, x, y, z, pitch, turns, view]) =>
