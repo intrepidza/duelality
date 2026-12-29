@@ -28,12 +28,12 @@ export const LOOKS = {
 };
 
 export function arenaMaterials(lampSpots, GLOWS) {
-  const glows = { value: Array.from({ length: GLOWS }, () => new THREE.Vector4()) };
+  const glows = { value: Array.from({ length: GLOWS }, () => new THREE.Vector4()) }, bright = { value: 1 }; // the lighting slider
   const lamps = { value: lampSpots.map((l) => new THREE.Vector3(...l)) }, N = lampSpots.length;
   const materials = {};
   for (const [key, look] of Object.entries(LOOKS)) materials[key] = new THREE.ShaderMaterial({
     uniforms: {
-      glows, lamps, floorC: { value: new THREE.Color(look.floor) }, wallC: { value: new THREE.Color(look.wall) }, roofC: { value: new THREE.Color(look.roof) },
+      glows, bright, lamps, floorC: { value: new THREE.Color(look.floor) }, wallC: { value: new THREE.Color(look.wall) }, roofC: { value: new THREE.Color(look.roof) },
       fogC: { value: new THREE.Color(look.fog) }, amb: { value: look.amb }, lit: { value: look.lit },
     },
     vertexShader: `
@@ -41,7 +41,7 @@ export function arenaMaterials(lampSpots, GLOWS) {
       void main() { P = position; N = normal; O = open; R = reach; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }`,
     fragmentShader: `
       #define FLAT 10.425
-      uniform vec3 floorC, wallC, roofC, fogC, lamps[${N}]; uniform vec4 glows[${GLOWS}]; uniform float amb, lit;
+      uniform vec3 floorC, wallC, roofC, fogC, lamps[${N}]; uniform vec4 glows[${GLOWS}]; uniform float amb, lit, bright;
       varying vec3 P, N; varying float O, R;
       // Anti-aliased lines on world planes; an axis fades out where the surface faces along it.
       float lines(vec3 p, vec3 n, float gap, float w) {
@@ -63,16 +63,18 @@ export function arenaMaterials(lampSpots, GLOWS) {
           light += vec3(1.0, 0.96, 0.9) * a * max(dot(n, l) * 0.8 + 0.2, 0.0) * lit;
           shine += a * pow(max(dot(n, normalize(l + v)), 0.0), 60.0);
         }
-        light *= mix(0.5, 1.0, clamp(O, 0.0, 1.0));
+        light *= mix(0.5, 1.0, clamp(O, 0.0, 1.0)) * bright;
         for (int i = 0; i < ${GLOWS}; i++) {
           vec3 l = glows[i].xyz - P; float r2 = dot(l, l);
           light += vec3(1.0, 0.5, 0.16) * glows[i].w * max(dot(n, l) / sqrt(r2 + 0.01) * 0.8 + 0.2, 0.0) / (1.0 + r2 * 0.45);
         }
-        vec3 c = paint * light + glow + shine * gloss;
-        c = mix(c, fogC, 1.0 - exp(-distance(cameraPosition, P) * 0.007));
+        vec3 c = paint * light;
+        c /= max(1.0, max(c.r, max(c.g, c.b))); // turned right up, colours stay themselves instead of washing out
+        c += (glow + shine * gloss) * bright;
+        c = mix(c, fogC * bright, 1.0 - exp(-distance(cameraPosition, P) * 0.007));
         gl_FragColor = vec4(c, 1.0);
         #include <colorspace_fragment>
       }`,
   });
-  return { materials, glows };
+  return { materials, glows, bright };
 }

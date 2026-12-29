@@ -63,6 +63,11 @@ let savedLook = 'stripes';
 try { savedLook = localStorage.getItem('duality-look') ?? savedLook; } catch {}
 setLook(savedLook);
 $('looks').addEventListener('change', (e) => { setLook(e.target.value); try { localStorage.setItem('duality-look', e.target.value); } catch {} });
+function setBright(v) { v = Math.max(40, Math.min(180, +v || 100)); $('bright').value = v; $('brightness').textContent = v + '%'; view.setBright(v / 100); }
+let savedBright = 100;
+try { savedBright = localStorage.getItem('duality-lighting') ?? savedBright; } catch {}
+setBright(savedBright);
+$('bright').addEventListener('input', (e) => { setBright(e.target.value); try { localStorage.setItem('duality-lighting', e.target.value); } catch {} });
 
 function pause() {
   playing = false;

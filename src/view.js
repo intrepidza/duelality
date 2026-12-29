@@ -86,7 +86,7 @@ export function createView(canvas, w0) {
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
   renderer.autoClear = false;
   const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(75, 1, 0.05, 200);
-  const light = () => new THREE.HemisphereLight('#fff4e0', '#8a6a60', 2.4);
+  const hemis = [], light = () => { const l = new THREE.HemisphereLight('#fff4e0', '#8a6a60', 2.4); hemis.push(l); return l; };
   const arena = arenaMaterials(LAMPS, GLOWS), shell = new THREE.Mesh(arenaGeometry(), arena.materials.stripes), bulb = new THREE.MeshBasicMaterial();
   scene.add(shell, light());
   for (const l of LAMPS) {
@@ -112,6 +112,7 @@ export function createView(canvas, w0) {
     if (!fighters.has(key)) {
       const body = gladiator(look, TEAM[side], reflections), group = new THREE.Group(), guns = Object.fromEntries(WEAPON_KEYS.map((k) => [k, gun(k)]));
       shine(side, body);
+      relight(body.root);
       group.add(body.root);
       body.hands.add(...Object.values(guns));
       const shadow = new THREE.Mesh(new THREE.CircleGeometry(0.55, 24), new THREE.MeshBasicMaterial({ color: '#1a0f0d', transparent: true, opacity: 0.35, depthWrite: false }));
@@ -134,6 +135,19 @@ export function createView(canvas, w0) {
     for (const [k, f] of fighters) shine(+k[0], f.body);
   }
   setLook('stripes');
+  /** Set what shiny things under `root` reflect to the current brightness. */
+  function relight(root) {
+    root.traverse((o) => { const m = o.material; if (m?.envMap) m.envMapIntensity = (m.userData.shine ??= m.envMapIntensity) * soft; });
+  }
+  let soft = 1;
+  /** Lighting: 1 is normal. Players and guns change by less than the arena, so nobody can hide in the dark. */
+  function setBright(k) {
+    arena.bright.value = k;
+    soft = 1 + (k - 1) * 0.6;
+    for (const h of hemis) h.intensity = 2.4 * soft;
+    relight(scene);
+    relight(handScene);
+  }
   const shots = new Map(), fx = createEffects(scene);
   function rocket() {
     const g = gun('rocketShot'), flame = jet(0.05, 0.75);
@@ -333,7 +347,7 @@ export function createView(canvas, w0) {
     if (event.type === 'travel') { gates.ripple(event.who); w.players[event.who].gates.forEach((g, i) => { if (g) fx.sparks(add(g, normal(g), 0.4), gateColour(event.who === me, i), 16, 5, 0.09); }); }
     if (event.type === 'kill') { fx.sparks(event.pos, team(event.who).paint, 40, 7, 0.2); fx.sparks(event.pos, team(event.who).glow, 14, 6, 0.12); }
   }
-  return { render, show, setLook };
+  return { render, show, setLook, setBright };
 }
 
 /** Blend two simulation snapshots for display. */
