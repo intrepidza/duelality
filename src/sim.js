@@ -6,7 +6,7 @@ import { field, normal, project, surfacePoint, throughPortal, PADS, PAD_RADIUS, 
 export const TICK = 1 / 125;
 // Body measurements at size 1, in metres above the feet.
 export const EYE = 1.6;
-const MAX_RISE = 14; // caps rocket jumps
+const MAX_RISE = 14; // caps how fast a blast or a portal can throw you off the surface
 export const GATE_RADIUS = 1.3; // of a portal placed with the portal gun
 export const CENTRE = 0.9; // body centre above the feet; pad flips turn around it
 
@@ -27,7 +27,7 @@ export const DEFAULTS = {
 export const spawn = ([x, z, side] = SPAWNS[0]) => ({
   pos: surfacePoint({ x, z, side }), vel: [0, 0, 0], up: [0, -side, 0], fwd: norm([-x, 0, -z]), pitch: 0,
   mode: 'ground', // ground | air | flip (crossing after a jump pad)
-  target: null, // up direction being flipped to
+  target: null, // up direction being flipped to. In the air: up on the side a rocket jump left, which it must not leave
   doubled: false, // second jump used since last on a surface?
   held: false, pressed: 99, landed: 99, // jump key down? seconds since it was pressed, and since landing
   size: DEFAULTS.size,
@@ -63,7 +63,7 @@ export const feet = (s) => (s.mode === 'flip' ? add(s.pos, s.up, -CENTRE * s.siz
 export const viewDir = (s) => add(mul(s.fwd, Math.cos(s.pitch)), s.up, Math.sin(s.pitch));
 
 /** Push a player. Enough lift throws them into the air, but never far enough to change sides. */
-export function knock(s, push) {
+export function knock(s, push, maxRise = MAX_RISE) {
   if (s.mode === 'flip') return;
   const lift = dot(push, s.up);
   if (s.mode === 'ground') {
@@ -72,7 +72,8 @@ export function knock(s, push) {
   }
   s.vel = add(s.vel, push);
   const rise = dot(s.vel, s.up);
-  if (rise > MAX_RISE) s.vel = add(s.vel, s.up, MAX_RISE - rise);
+  if (rise > maxRise) s.vel = add(s.vel, s.up, maxRise - rise);
+  if (maxRise > MAX_RISE && s.mode === 'air' && Math.abs(s.up[1]) > 0.7) s.target = [0, Math.sign(s.up[1]), 0];
 }
 
 /** Run speed: the full boost on walls, easing in over the curves. */
@@ -138,6 +139,7 @@ function throughGate(s, from, to) {
   s.vel = add(mul(norm(flat(turn(along), n)), len(s.mode === 'air' ? along : s.vel)), n, speed);
   s.fwd = norm(flat(turn(s.fwd), n));
   s.up = n;
+  s.target = null;
   s.pos = s.mode === 'air' ? add(pos, n, 0.05) : pos;
   s.turns++;
 }
@@ -190,6 +192,10 @@ export function step(s, cmd, dt, t = DEFAULTS, gates = null) {
   if (s.mode === 'air') {
     // Gravity follows the nearest surface, but may only swing gradually: a jump can't swap floor for roof.
     if (dot(n, s.up) < 0.2) n = s.up;
+    // A rocket jump is pulled straight back while it rises, so passing a wall can't carry it on round to the other side.
+    const home = s.target ?? s.up, rising = !!s.target && dot(s.vel, home) > 0.5;
+    if (rising) n = home;
+    else if (s.target && dot(n, home) < 0) n = norm(add(n, home, 0.35 - dot(n, home)));
     // A press just before touchdown is saved for the hop, so it never uses up the second jump.
     const rise = dot(s.vel, n), landing = rise < 0 && field(s.pos) < -rise * t.hopEarly;
     if (s.pressed === 0 && !s.doubled && !landing && t.doubleJump && (t.jumpAnywhere || surfaceOf(n) === 'Floor')) {
@@ -203,15 +209,18 @@ export function step(s, cmd, dt, t = DEFAULTS, gates = null) {
     s.vel = add(s.vel, n, -t.gravity * dt);
     s.pos = add(s.pos, s.vel, dt);
     const head = eye(s);
-    if (field(head) < 0.4 && dot(s.vel, s.up) > 0 && dot(normal(head), s.up) < -0.3) s.vel = flat(s.vel, s.up); // bumped the far side
+    if (field(head) < 0.4 && dot(s.vel, home) > 0 && dot(normal(head), home) < -0.3) s.vel = flat(s.vel, home); // bumped the far side
     if (field(s.pos) <= 0) {
       s.pos = project(s.pos);
       n = normal(s.pos);
       if (dot(s.vel, n) <= 0) {
         s.vel = flat(s.vel, n);
-        s.mode = 'ground';
-        s.landed = 0;
-        event = 'land';
+        if (!rising) {
+          s.mode = 'ground';
+          s.target = null;
+          s.landed = 0;
+          event = 'land';
+        } else n = home; // slide up along the wall
       }
     }
   }
@@ -247,6 +256,7 @@ export function step(s, cmd, dt, t = DEFAULTS, gates = null) {
       s.vel = add(mul(norm(flat(dir, n)), t.boostSpeed), n, t.boostLift);
       s.mode = 'air';
       s.thrown = true;
+      s.target = null;
       return 'boost';
     }
     const away = [0, -PADS[pad].side, 0];

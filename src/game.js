@@ -31,6 +31,8 @@ const HEAL = 25, HEALTH_RETURN = 15, GUN_RETURN = 10, PICKUP_REACH = 1.3, RESPAW
 const PUSH = 0.14; // metres per second of knockback per point of damage
 // Explosions throw enemies: a base shove plus lift, so they leave the ground and friction can't stop them.
 const BLAST_SHOVE = 6, BLAST_LIFT = 5;
+// Rocket jumps: your own rocket throws you harder and hurts you less than another blast of yours would.
+const JUMP_PUSH = 0.2, JUMP_COST = 0.3, JUMP_RISE = 20;
 const MAX_WARPS = 6; // so nothing can loop between the portals for ever
 const GRENADE_GRAVITY = 22, GRENADE_BOUNCE = 0.5, GRENADE_GRIP = 0.82, GRENADE_RADIUS = 0.12;
 const BODY = { low: 0.4, high: 1.25, radius: 0.42 }, HEAD = { height: 1.62, radius: 0.28 };
@@ -70,9 +72,10 @@ function respawn(w, p) {
 export function hurt(w, target, by, amount, push, head = false, weapon = by.weapon) {
   if (target.dead) return;
   if (guessing(w) && target.id !== w.me) return;
-  knock(target.s, push);
+  const jump = target === by && weapon === 'rocket';
+  knock(target.s, push, jump ? JUMP_RISE : undefined);
   if (guessing(w)) return;
-  const damage = Math.round(target === by ? amount / 2 : amount);
+  const damage = Math.round(amount * (jump ? JUMP_COST : target === by ? 0.5 : 1));
   if (damage <= 0) return;
   target.health -= damage;
   w.events.push({ type: 'hurt', who: target.id, by: by.id, damage, head });
@@ -192,7 +195,7 @@ function explode(w, shot, kind, direct) {
     const away = add(centre(p), at, -1), gap = Math.max(len(away) - BODY.radius * p.s.size, 0);
     const amount = p === direct ? damage : damage * (1 - gap / splash);
     if (amount <= 0 || (p !== direct && !canSee(at, centre(p)))) continue;
-    let push = mul(norm(away), amount * PUSH);
+    let push = mul(norm(away), amount * (p === by && kind === 'rocket' ? JUMP_PUSH : PUSH));
     if (p !== by) { const k = damage / 100; push = add(add(push, norm(away), BLAST_SHOVE * k), p.s.up, BLAST_LIFT * k); }
     hurt(w, p, by, amount, push, false, kind);
   }

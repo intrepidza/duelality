@@ -5,7 +5,7 @@ import { createGame, stepGame, WEAPON_KEYS, CHARACTERS } from './game.js';
 import { eye, TICK, EYE, CENTRE } from './sim.js';
 import { add, len, lerp, norm, flat } from './vec.js';
 
-export const PROTOCOL = 13; // raise when messages change, so two different versions refuse to play
+export const PROTOCOL = 14; // raise when messages change, so two different versions refuse to play
 const SNAPSHOT_EVERY = 3; // ticks
 const RESEND = 14; // recent commands repeated in every message, to ride out losses
 const REMEMBER = 50; // ticks of history the host can look back through for a guest's shot

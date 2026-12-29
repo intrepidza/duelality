@@ -232,8 +232,35 @@ test('rocket jumps go higher than a jump but always return to the same side', ()
       run(w, [{ ...shoot, jump: true }], 0.75, () => { if (a.s.mode === 'air') top = Math.max(top, 7 - Math.abs(a.s.pos[1])); assert.ok(field(a.s.pos) > -0.05); });
     }
     run(w, [idle], 3);
-    assert.ok(top > 2.5, `height ${top}`);
+    assert.ok(top > 6, `height ${top}`);
     assert.equal(surfaceOf(normal(a.s.pos)), side < 0 ? 'Floor' : 'Roof');
+  }
+});
+test('a rocket jump goes over twice as high as a double jump, for about a fifth of your health, also from a wall', () => {
+  const leap = (at, rocket) => {
+    const w = createGame(['A']), a = w.players[0]; w.pickups = [];
+    if (at) place(a, ...at); else { place(a, 14, 14, -1, [1, 0, 0]); for (let i = 0; i < 400 && Math.abs(normal(a.s.pos)[1]) > 0.1; i++) stepGame(w, [{ ...idle, forward: 1 }], TICK); a.s.vel = [0, 0, 0]; }
+    give(a, 'rocket', 5); a.s.pitch = -1.5;
+    const n = normal(a.s.pos), from = a.s.pos; let top = 0, second = false;
+    for (let i = 0; i < 200; i++) {
+      const jump = i < 3 || (!rocket && !second && i > 38 && (second = true));
+      stepGame(w, [{ ...idle, jump, fire: rocket && i === 2 }], TICK);
+      top = Math.max(top, a.s.pos.reduce((q, v, k) => q + (v - from[k]) * n[k], 0));
+    }
+    return [top, a.health];
+  };
+  const [double] = leap([10, 7, -1, [0, 0, 1]], false), [high, health] = leap([10, 7, -1, [0, 0, 1]], true);
+  assert.ok(double > 2 && high > 2 * double, `${high} against ${double}`);
+  assert.ok(health >= 70 && health <= 85, `${health}`);
+  assert.ok(leap(null, true)[0] > 5);
+});
+test('a rocket jump beside a wall never ends on the opposite side, unless it lands on a yellow pad', () => {
+  for (const side of [-1, 1]) for (const z of [-11, 11]) for (const x of [-24, 24]) for (const way of [[1, 0, 0], [0, 0, 1], [-1, 0, 0], [0, 0, -1]]) {
+    const w = createGame(['A']), a = w.players[0]; w.pickups = [];
+    place(a, x, z, side, way); give(a, 'rocket', 5); a.s.pitch = -1.4;
+    let pad = false;
+    for (let i = 0; i < 400; i++) { stepGame(w, [{ ...idle, jump: i < 3, fire: i === 2 }], TICK); pad ||= a.s.mode === 'flip'; if (i > 40 && a.s.mode === 'ground') break; }
+    assert.ok(pad || normal(a.s.pos)[1] * -side > -0.7, `${[x, z, side, way]}: ${normal(a.s.pos)}`);
   }
 });
 test('picking up a gun adds it without putting it in your hands', () => {
