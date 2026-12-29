@@ -2,6 +2,7 @@ import { createView, blend } from './view.js';
 import { LOOKS } from './looks.js';
 import { createInput } from './input.js';
 import { createSound } from './sound.js';
+import { createMusic } from './music.js';
 import { createBot } from './bot.js';
 import { buildNav } from './nav.js';
 import { createGame, stepGame, WEAPONS, WEAPON_KEYS } from './game.js';
@@ -69,6 +70,16 @@ try { savedBright = localStorage.getItem('duality-lighting') ?? savedBright; } c
 setBright(savedBright);
 $('bright').addEventListener('input', (e) => { setBright(e.target.value); try { localStorage.setItem('duality-lighting', e.target.value); } catch {} });
 
+// Music volume, 0 to 1. Yours alone, like the look.
+let loud = 0.6;
+try { const v = parseFloat(localStorage.getItem('duality-music')); if (v >= 0 && v <= 1) loud = v; } catch {}
+const music = createMusic(loud);
+function startAudio() { try { music.start(sound.start()); } catch {} }
+function showMusic() { $('music').value = loud; $('o-music').textContent = loud ? Math.round(loud * 100) + '%' : 'Off'; }
+$('music').addEventListener('input', (e) => { loud = +e.target.value; music.setVolume(loud); showMusic(); try { localStorage.setItem('duality-music', loud); } catch {} });
+$('music').addEventListener('change', startAudio); // so you hear the level you pick, even before the first match
+showMusic();
+
 function pause() {
   playing = false;
   input.clear();
@@ -80,7 +91,7 @@ function play(e) {
   playing = true;
   document.body.classList.add('playing');
   $('start').blur();
-  try { sound.start(); } catch {}
+  startAudio();
   if (e.pointerType === 'touch') { document.body.classList.add('touch'); return; }
   lock();
 }
@@ -410,5 +421,5 @@ ticker.onmessage = () => { if (document.hidden && net) frame(performance.now());
 $('start').disabled = false;
 $('start').textContent = joining ? 'Join your friend' : 'Play';
 const testing = new URLSearchParams(location.search).get('test');
-if (testing !== null) window.game = { react, get w() { return w; }, get net() { return net; }, get ME() { return ME; }, sound, tick(n) { for (let i = 0; i < n; i++) advance(TICK); }, draw, sync() { prev = w.players.map(snap); }, set third(v) { third = v; }, get playing() { return playing; } };
+if (testing !== null) window.game = { react, get w() { return w; }, get net() { return net; }, get ME() { return ME; }, sound, music, tick(n) { for (let i = 0; i < n; i++) advance(TICK); }, draw, sync() { prev = w.players.map(snap); }, set third(v) { third = v; }, get playing() { return playing; } };
 if (testing === null || testing === 'live') requestAnimationFrame(loop);

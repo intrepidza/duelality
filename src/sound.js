@@ -32,16 +32,18 @@ export function createSound() {
   };
 
   return {
+    /** Returns the audio context, which the music shares. */
     start() {
       ctx ??= new AudioContext();
       ctx.resume();
-      if (world) return;
+      if (world) return ctx;
       // The compressor keeps explosions from clipping. Hit sounds skip it, so gunfire never buries them.
       world = ctx.createDynamicsCompressor();
       world.connect(ctx.destination);
       alerts = ctx.createGain();
       alerts.connect(ctx.destination);
       raw.forEach(async (r, i) => { const b = await r; if (b) clips[FILES[i]] = await ctx.decodeAudioData(b); });
+      return ctx;
     },
     /** at: world position, or null for sounds in your own head. speed also shifts pitch: below 1 is deeper. */
     play(name, at, ear, loud = 1, speed = 1) {
