@@ -276,7 +276,8 @@ export function createView(canvas, w0) {
     arena.glows.value.forEach((u, i) => (glows[i] ? u.set(...glows[i][0], glows[i][1]) : u.set(0, 0, 0, 0)));
 
     gates.update(w.players, me, dt);
-    portals.forEach((p) => p.draw(renderer, scene, camera, portals, dt));
+    gates.plain(() => portals.forEach((p) => p.draw(renderer, scene, camera, portals, dt)));
+    gates.draw(renderer, camera, me, fwd, portals.map((p) => p.group), dt);
     renderer.clear();
     renderer.render(scene, camera);
 

@@ -113,11 +113,16 @@ function touchedGate(s, gates) {
   return field(s.pos) > 0.6 ? -1 : gates.findIndex((g, i) => i !== s.gate && over(g) && len(add(s.pos, g, -1)) < GATE_RADIUS + 0.6);
 }
 
+/** How directions turn between a pair of portals. fwd settles it when they face exactly opposite ways. */
+export function gateTurn(from, to, fwd) {
+  const a = normal(from), b = normal(to), c = Math.max(-1, Math.min(1, dot(a, b)));
+  const axis = c < -0.999 ? norm(flat(fwd, a)) : norm(cross(a, b));
+  return (v) => (c > 0.9999 ? v : rot(v, axis, Math.acos(c)));
+}
+
 /** Go in at one portal and out of its partner, the shortest turn round from one surface to the other. Falling in throws you out as fast. */
 function throughGate(s, from, to) {
-  const a = normal(from), b = normal(to), c = Math.max(-1, Math.min(1, dot(a, b)));
-  const axis = c < -0.999 ? norm(flat(s.fwd, a)) : norm(cross(a, b));
-  const turn = (v) => (c > 0.9999 ? v : rot(v, axis, Math.acos(c)));
+  const a = normal(from), turn = gateTurn(from, to, s.fwd);
   const speed = s.mode === 'air' ? Math.min(MAX_RISE, Math.abs(dot(s.vel, a))) : 0;
   const pos = project(add(to, turn(flat(add(s.pos, from, -1), a))), 5), n = normal(pos);
   const along = flat(s.vel, a);
