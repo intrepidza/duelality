@@ -18,6 +18,15 @@ Arena shooter prototype: curved walls you can run up, jump pads that flip you be
 - The arena's raised areas are switched off. To bring them back, set `LAYOUT` to `LAYOUTS.mounds` in `src/arena.js` and raise `PROTOCOL` in `src/duel.js`. The branch `arena-with-mounds` holds the whole game as it was with them.
 - Movement values, including `jumpAnywhere`, are in `DEFAULTS` in `src/sim.js`.
 
+## Replays
+
+Every match that reaches its result is saved, and "Replays" in the menu lists them, newest first.
+
+- `src/replay.js` records a match and plays it back. It notes what happened, not the players' commands, so replays survive changes to the rules. Raise `FORMAT` if old ones can no longer be played. A new kind of event must be added to `cleanEvent`, or replays leave it out.
+- `src/replays.js` keeps them in Supabase, in the project Kingsmarrow also uses, in a table of its own. Until the database has a replay, it stays in the player's browser and is sent again later.
+- `supabase/replays.sql` makes the table and its rules. Run it once. It keeps up to 200 MB, then the oldest replays make room.
+- In a 1v1 only the host saves, so there is one replay per match.
+
 ## Playing a friend
 
 "Play a friend" makes a link. The browser that made it runs the match, and the two connect directly over WebRTC, so the game needs only static hosting over HTTPS.

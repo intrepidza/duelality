@@ -12,6 +12,8 @@ import { normal, NORTH, EAST } from './arena.js';
 import { add, mul, dot, cross, len } from './vec.js';
 import { createHost, createGuest } from './duel.js';
 import { openRoom, joinRoom } from './link.js';
+import { createRecorder, openReplay, pack, unpack } from './replay.js';
+import * as replays from './replays.js';
 
 const $ = (id) => document.getElementById(id);
 const canvas = $('view'), clock = () => performance.now() / 1000;
@@ -42,16 +44,19 @@ const save = () => { try { localStorage.setItem('duality-tuning', JSON.stringify
 const nav = buildNav(), sound = createSound();
 // Online: net.duel runs the match. The host is player 0, as in a match against the bot, and the guest is player 1.
 let ME = 0, net = null, connecting = false, room = null, matches = 0;
+let film = null, held = null, rolling = false, pace = 1; // the replay being watched, the match it interrupted, and whether and how fast it plays
+let listing = false; // is the list of replays open?
 let w, bot, prev, entering = true, pick = null, playing = false, third = true, locked = false, bank = 0;
 const snap = (p) => ({ eye: eye(p.s), up: p.s.up, fwd: p.s.fwd, pitch: p.s.pitch });
 const me = () => w.players[ME];
 // Your name, kept in this browser and sent only to a friend you play.
 let myName = '';
 try { myName = cleanName(localStorage.getItem('duality-name')); } catch {}
-const theirName = () => net?.name || (net ? 'Friend' : 'Bot');
+const theirName = () => film ? w.players[1 - ME].name : net?.name || (net ? 'Friend' : 'Bot');
 const them = (starts = true) => net?.name || (net ? (starts ? 'Your friend' : 'your friend') : starts ? 'The bot' : 'the bot');
 /** Write both names into the match, and on the screen. */
 function nameAll() {
+  if (film) return;
   w.players[ME].name = myName || 'Player';
   if (w.players[1 - ME]) w.players[1 - ME].name = net ? net.name || 'Player' : 'Bot';
   $('myLabel').textContent = myName || 'You';
@@ -117,6 +122,7 @@ function play(e) {
   playing = true;
   document.body.classList.add('playing');
   $('start').blur();
+  if (listing) showReplays(false);
   startAudio();
   if (e.pointerType === 'touch') { document.body.classList.add('touch'); return; }
   lock();
@@ -131,6 +137,7 @@ function showNet() {
   document.body.classList.toggle('guest', net?.role === 'guest');
   document.body.classList.toggle('online', !!net);
   nameAll();
+  if (listing) list();
   $('invite').hidden = !!room || !!net || !!joining;
   $('room').hidden = !room || !!net;
   $('leave').hidden = !room && !net;
@@ -149,6 +156,7 @@ async function invite() {
   showNet();
 }
 function hosting(link) {
+  closeFilm();
   if (net) dropped(''); // the same friend, back after reloading
   const mine = (net = { role: 'host', link });
   newMatch();
@@ -173,6 +181,7 @@ async function join() {
         if (m.type === 'rules') mine.rules = { ...DEFAULTS, ...m.rules };
         if (m.type === 'name' && mine) { mine.name = cleanName(m.name); nameAll(); }
         if (m.type !== 'welcome') return;
+        closeFilm();
         net = mine = { role: 'guest', link, duel: createGuest(link.send), rules: { ...DEFAULTS, ...m.rules }, name: cleanName(m.name) };
         link.tell({ type: 'name', name: myName });
         net.duel.heard = clock();
@@ -390,7 +399,8 @@ function react(e) {
   } else if (e.type === 'kill') {
     sound.play(mine ? 'death' : 'kill', null, ear);
     sound.voice(e.who, 'shout', mine ? null : at, ear, VOICE[w.players[e.who].look]);
-    say(e.who === e.by ? (mine ? 'You blew yourself up' : `${them()} went up in smoke`) : mine ? `${them()} fragged you` : `${e.head ? 'Headshot! ' : ''}You fragged ${them(false)}`);
+    if (film) say(e.who === e.by ? `${w.players[e.who].name} blew themselves up` : `${w.players[e.by].name} fragged ${w.players[e.who].name}${e.head ? ' with a headshot' : ''}`);
+    else say(e.who === e.by ? (mine ? 'You blew yourself up' : `${them()} went up in smoke`) : mine ? `${them()} fragged you` : `${e.head ? 'Headshot! ' : ''}You fragged ${them(false)}`);
   } else if (e.type === 'spawn') { if (mine) pick = null; sound.play('spawn', at, ear); }
   else if (e.type === 'portal' || e.type === 'travel') { if (mine) warp = 1; sound.play('portal', at, ear); }
   else { if (mine && e.type === 'double') burn = 1; sound.play(e.type, at, ear); }
@@ -478,6 +488,23 @@ function hud(dt, cross) {
   $('cross').style.visibility = p.dead ? 'hidden' : '';
 }
 
+// Every match that reaches its result is saved, by the computer that decides it, so a 1v1 is saved once.
+let recorder = null;
+function record(events) {
+  if (events.some((e) => e.type === 'go')) {
+    const { type, kills, minutes } = w.match;
+    recorder = { w, rec: createRecorder(w, { mode: net ? 'duel' : 'bot', type, limit: type === 'kills' ? kills : minutes }) };
+    return;
+  }
+  if (recorder?.w !== w) return;
+  recorder.rec.tick(events);
+  const over = events.find((e) => e.type === 'over');
+  if (!over) return;
+  const { meta, text } = recorder.rec.finish(over.winner);
+  recorder = null;
+  pack(text).then((data) => replays.keep(meta, data)).then(() => listing && list()).catch((e) => console.warn('Replay not kept', e));
+}
+
 function advance(dt) {
   bank = Math.min(bank + dt, 0.1);
   if (net && clock() - net.duel.heard > LOST_AFTER) dropped(net.role === 'host' ? 'Lost the connection to your friend. The same link still works if they want to come back.' : 'Lost the connection to your friend.');
@@ -492,15 +519,135 @@ function advance(dt) {
     if (pick === me().weapon || !me().ammo[pick]) pick = null;
     const events = guest ? guest.step(mine, clock(), rules()) : net ? net.duel.step(mine, tune) : stepMatch(w, w.players.map((p) => (p.id === ME ? mine : bot(w, p, TICK))), TICK, tune);
     for (const e of events) react(e);
+    if (!guest) record(events);
     bank -= TICK;
   }
   guest?.flush();
 }
+// Watching a replay. It takes the place of your match, which waits; during a 1v1 it is not offered.
+const minutes = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+function openFilm(f, title) {
+  held = { w, prev, ME, bank, entering, third };
+  film = f;
+  w = f.w; ME = 0; third = true; rolling = true; entering = false;
+  document.body.classList.add('playing', 'watching');
+  $('film-title').textContent = title;
+  $('film-seek').max = f.length;
+  startAudio();
+  fromHere();
+  watchPlayer(0);
+  $('film-play').focus();
+}
+/** Forget what was still showing from the moment before. */
+function fromHere() { view.clear(); prev = w.players.map(snap); redness = warp = burn = markFor = newsFor = 0; cried.length = 0; }
+function watchPlayer(id) {
+  ME = id;
+  view.clear();
+  $('myLabel').textContent = w.players[ME].name;
+  $('themLabel').textContent = theirName();
+  $('film-who').textContent = `Watching ${w.players[ME].name}`;
+}
+function closeFilm() {
+  if (!film) return;
+  film = null;
+  ({ w, prev, ME, bank, entering, third } = held);
+  held = null;
+  document.body.classList.remove('playing', 'watching');
+  view.clear();
+  redness = warp = burn = newsFor = 0;
+  nameAll();
+  if (listing) $('replays-back').focus();
+}
+function seekFilm(t) { film.seek(t); fromHere(); }
+function toggleFilm() { if (film.over) { seekFilm(0); rolling = true; } else rolling = !rolling; }
+function filmBar() {
+  if (document.activeElement !== $('film-seek') || rolling) $('film-seek').value = film.time;
+  $('film-time').textContent = `${minutes(film.time)} / ${minutes(film.length)}`;
+  $('film-play').textContent = film.over ? 'Play again' : rolling ? 'Pause' : 'Play';
+  $('film-view').textContent = third ? 'First person' : 'Third person';
+}
+$('film-play').addEventListener('click', toggleFilm);
+$('film-seek').addEventListener('input', (e) => seekFilm(+e.target.value));
+$('film-pace').addEventListener('change', (e) => { pace = +e.target.value; e.target.blur(); });
+$('film-who').addEventListener('click', () => watchPlayer((ME + 1) % w.players.length));
+$('film-view').addEventListener('click', () => (third = !third));
+$('film-close').addEventListener('click', closeFilm);
+$('film').addEventListener('click', (e) => { if (film && e.detail && e.target.tagName === 'BUTTON') $('film-play').focus(); }); // so Space plays and pauses after a click
+addEventListener('keydown', (e) => {
+  if (!film || e.ctrlKey || e.metaKey || e.altKey || e.target.tagName === 'SELECT' || (e.code === 'Space' && e.target.tagName === 'BUTTON')) return;
+  const act = { Space: toggleFilm, ArrowLeft: () => seekFilm(film.time - 5), ArrowRight: () => seekFilm(film.time + 5), KeyV: () => (third = !third), KeyC: () => watchPlayer((ME + 1) % w.players.length), KeyF: toggleFull, Escape: closeFilm }[e.code];
+  if (!act) return;
+  e.preventDefault();
+  if (!e.repeat || e.code.startsWith('Arrow')) act();
+});
+
+// The list of replays, newest first.
+let rows = [], run = 0;
+const when = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+function rowFor(r) {
+  const el = document.createElement('button'), line = (tag, text) => { const x = document.createElement(tag); x.textContent = text; el.append(x); return x; };
+  const [a, b] = r.players, goal = goalText({ type: r.type, kills: r.goal, minutes: r.goal });
+  line('strong', `${a.name} ${a.frags} – ${b.frags} ${b.name}`);
+  line('span', `${goal}. Lasted ${minutes(r.seconds)}`);
+  line('small', `${when.format(new Date(r.played_at))}${r.waiting ? '. Only in this browser so far' : ''}`);
+  el.disabled = !!net;
+  el.addEventListener('click', async () => {
+    if (net || film) return;
+    const mine = run;
+    note('Loading the replay…');
+    try {
+      const f = openReplay(await unpack(await replays.load(r.id)));
+      if (mine !== run || !listing || net || film) return;
+      note('');
+      openFilm(f, `${a.name} v ${b.name}`);
+    } catch (e) { console.warn(e); if (mine === run) note(e.message.includes('another version') ? 'That replay was made by another version of the game. Reload the page and try again.' : 'That replay could not be played.'); }
+  });
+  const item = document.createElement('li');
+  item.append(el);
+  return item;
+}
+const note = (text) => { $('replays-note').textContent = text; };
+/** Show the newest, or with `older` add the next ones. */
+async function list(older = false) {
+  const mine = ++run;
+  if (!rows.length) note('Loading replays…');
+  $('replays-more').disabled = true;
+  const got = await replays.newest(older ? list.last : undefined);
+  if (mine !== run) return;
+  $('replays-more').disabled = false;
+  if (!(older && got.failed)) {
+    rows = older ? [...rows, ...got.rows.filter((r) => !rows.some((q) => q.id === r.id))].sort((a, b) => Date.parse(b.played_at) - Date.parse(a.played_at)) : got.rows;
+    list.last = got.last;
+    $('replays-list').replaceChildren(...rows.map(rowFor));
+    $('replays-more').hidden = !got.more;
+  }
+  note(net ? 'You can watch replays once you leave your match.' : got.failed ? 'Could not reach the saved replays. Try again in a moment.' : rows.length ? '' : 'No replays yet. Every match you finish is saved here.');
+}
+function showReplays(on) {
+  listing = on;
+  document.body.classList.toggle('listing', on);
+  if (!on) { run++; $('replays-open').focus(); return; }
+  $('replays-back').focus();
+  replays.send().then((left) => { if (listing && rows.some((r) => r.waiting) && !left) list(); });
+  list();
+}
+$('replays-open').addEventListener('click', () => showReplays(true));
+$('replays-back').addEventListener('click', () => showReplays(false));
+$('replays-more').addEventListener('click', () => list(true));
+replays.send(); // any left from last time
+
 // An online match never stops for one player's menu.
-const running = () => !!net || (playing && !connecting);
+const running = () => !film && (!!net || (playing && !connecting));
 let time = 0;
 function draw(dt) {
   time += dt;
+  if (film) {
+    const poses = w.players.map(snap), moving = rolling || film.over ? dt * (film.over ? 1 : pace) : 0;
+    sound.rockets(rolling && !film.over ? w.rockets.filter((r) => !r.ball) : [], poses[ME]);
+    hud(moving, view.render(w, poses, time, moving, { me: ME, third, behind: tune.behind, fov: tune.fov }));
+    filmBar();
+    return;
+  }
   const alpha = bank / TICK, poses = w.players.map((p, i) => blend(prev[i], snap(p), alpha));
   if (net?.role === 'guest') {
     poses[1 - ME] = snap(w.players[1 - ME]); // already smoothed
@@ -514,7 +661,7 @@ let last = performance.now();
 function frame(now) {
   const dt = Math.min((now - last) / 1000, 0.1);
   last = now;
-  if (running()) advance(dt);
+  if (film) { if (rolling) film.advance(dt * pace, react); } else if (running()) advance(dt);
   if (!document.hidden) draw(dt);
 }
 function loop(now) { frame(now); requestAnimationFrame(loop); }
@@ -524,5 +671,5 @@ ticker.onmessage = () => { if (document.hidden && net) frame(performance.now());
 $('start').disabled = false;
 $('start').textContent = joining ? 'Join your friend' : 'Play';
 const testing = new URLSearchParams(location.search).get('test');
-if (testing !== null) window.game = { react, get w() { return w; }, get net() { return net; }, get ME() { return ME; }, sound, music, tick(n) { for (let i = 0; i < n; i++) advance(TICK); }, draw, sync() { prev = w.players.map(snap); }, set third(v) { third = v; }, get playing() { return playing; } };
+if (testing !== null) window.game = { react, get film() { return film; }, get w() { return w; }, get net() { return net; }, get ME() { return ME; }, sound, music, tick(n) { for (let i = 0; i < n; i++) advance(TICK); }, draw, sync() { prev = w.players.map(snap); }, set third(v) { third = v; }, get playing() { return playing; } };
 if (testing === null || testing === 'live') requestAnimationFrame(loop);
