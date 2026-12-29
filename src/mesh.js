@@ -1,5 +1,13 @@
 import * as THREE from 'three';
 import { surfaceNet } from './surface.js';
+import { plan, CURVE } from './arena.js';
+
+/** Metres along the surface from the seam at mid-height: 1 where the curve starts, about 10.4 where it meets the flat. */
+function reach(x, y, z) {
+  const d = plan(x, z);
+  if (Math.abs(y) < 1 && d < 1) return Math.abs(y);
+  return 1 + CURVE * Math.acos(Math.max(0, Math.min(1, (CURVE - d) / CURVE))) + Math.max(0, d - CURVE);
+}
 
 export function arenaGeometry() {
   const { pos, nor, open, index } = surfaceNet(0.6);
@@ -7,6 +15,7 @@ export function arenaGeometry() {
   geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   geo.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
   geo.setAttribute('open', new THREE.Float32BufferAttribute(open, 1));
+  geo.setAttribute('reach', new THREE.Float32BufferAttribute(open.map((_, i) => reach(...pos.slice(i * 3, i * 3 + 3))), 1));
   geo.setIndex(index);
   return geo;
 }

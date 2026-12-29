@@ -43,7 +43,7 @@ const hills = (x, z, list) => {
 };
 
 /** Distance to the nearest wall on the floor plan. */
-function plan(x, z) {
+export function plan(x, z) {
   let s = smoothMax(room(x, z, ROOMS[0]), room(x, z, ROOMS[1]), 6);
   for (const [px, pz, r] of PILLARS) s = Math.min(s, Math.hypot(x - px, z - pz) - r);
   const along = Math.max(Math.abs(z) - SPINE.halfLength, 0);

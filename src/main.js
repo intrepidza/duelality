@@ -1,4 +1,5 @@
 import { createView, blend } from './view.js';
+import { LOOKS } from './looks.js';
 import { createInput } from './input.js';
 import { createSound } from './sound.js';
 import { createBot } from './bot.js';
@@ -48,6 +49,14 @@ function begin() {
 }
 newMatch();
 const view = createView(canvas, w);
+
+// How the arena looks. Yours alone: a friend online picks their own.
+$('looks').innerHTML = Object.entries(LOOKS).map(([k, l]) => `<label for="l-${k}"><input type="radio" name="look" id="l-${k}" value="${k}"><i style="background:linear-gradient(90deg,${l.floor} 33%,${l.wall} 33% 67%,${l.roof} 67%)"></i>${l.name}</label>`).join('');
+function setLook(k) { if (!Object.hasOwn(LOOKS, k)) k = 'stripes'; $('l-' + k).checked = true; view.setLook(k); }
+let savedLook = 'stripes';
+try { savedLook = localStorage.getItem('duality-look') ?? savedLook; } catch {}
+setLook(savedLook);
+$('looks').addEventListener('change', (e) => { setLook(e.target.value); try { localStorage.setItem('duality-look', e.target.value); } catch {} });
 
 function pause() {
   playing = false;

@@ -10,65 +10,15 @@ import { createPortal, PORTAL } from './portal.js';
 import { PADS, PAD_RADIUS, BOOSTS, PORTALS, padPoint, portalPoint, normal, field, project } from './arena.js';
 import { add, mul, dot, cross, len, lerp, norm, flat } from './vec.js';
 import { EYE, TICK, eye, feet } from './sim.js';
+import { LOOKS, arenaMaterials } from './looks.js';
 import { trace, WEAPONS, WEAPON_KEYS } from './game.js';
 
-const FLOOR = '#d4512f', WALL = '#f0e2c8', ROOF = '#1b7f86', PAD = '#ffd23c', BOOST = '#c6ff4a';
+const PAD = '#ffd23c', BOOST = '#c6ff4a';
 // Lamps hang at mid-height so the floor and the roof are lit alike.
 const LAMPS = [[12, 0, 0], [-12, 0, 0], [0, 0, 20], [0, 0, -20], [31, 0, 9], [-31, 0, -9]];
 const V = (a) => new THREE.Vector3(...a);
 
 const GLOWS = 4; // blasts and rockets that can light the arena at once
-const arenaMaterial = () => new THREE.ShaderMaterial({
-  uniforms: {
-    floorC: { value: new THREE.Color(FLOOR) }, wallC: { value: new THREE.Color(WALL) }, roofC: { value: new THREE.Color(ROOF) },
-    lamps: { value: LAMPS.map(V) }, glows: { value: Array.from({ length: GLOWS }, () => new THREE.Vector4()) },
-  },
-  vertexShader: `
-    attribute float open; varying vec3 P, N; varying float O;
-    void main() { P = position; N = normal; O = open; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }`,
-  fragmentShader: `
-    uniform vec3 floorC, wallC, roofC, lamps[${LAMPS.length}]; uniform vec4 glows[${GLOWS}];
-    varying vec3 P, N; varying float O;
-    // Anti-aliased lines on world planes; an axis fades out where the surface faces along it.
-    float lines(vec3 p, vec3 n, float gap, float w) {
-      vec3 q = p / gap, f = fwidth(q) + 1e-4, d = abs(fract(q - 0.5) - 0.5) * gap;
-      vec3 px = f * gap;
-      vec3 l = (1.0 - smoothstep(vec3(w), vec3(w) + px * 1.5, d)) * min(vec3(1.0), 2.0 * w / px + 0.15);
-      l *= 1.0 - smoothstep(0.8, 0.95, abs(n));
-      return max(l.x, max(l.y, l.z));
-    }
-    void main() {
-      vec3 n = normalize(N), v = normalize(cameraPosition - P);
-      vec3 base = mix(wallC, floorC, smoothstep(0.35, 0.8, n.y));
-      base = mix(base, roofC, smoothstep(0.35, 0.8, -n.y));
-      vec3 cell = floor(P / 4.0) * step(abs(n), vec3(0.7));
-      base *= 0.95 + 0.1 * fract(sin(dot(cell.xz, vec2(12.99, 78.23))) * 43758.5);
-      vec3 light = vec3(0.34, 0.33, 0.36);
-      float shine = 0.0;
-      for (int i = 0; i < ${LAMPS.length}; i++) {
-        vec3 l = lamps[i] - P; float r = length(l); l /= r;
-        float a = 1.0 / (1.0 + r * r * 0.012);
-        light += vec3(1.0, 0.95, 0.86) * a * max(dot(n, l) * 0.8 + 0.2, 0.0) * 0.8;
-        shine += a * pow(max(dot(n, normalize(l + v)), 0.0), 60.0);
-      }
-      light *= mix(0.5, 1.0, clamp(O, 0.0, 1.0));
-      for (int i = 0; i < ${GLOWS}; i++) {
-        vec3 l = glows[i].xyz - P; float r2 = dot(l, l);
-        light += vec3(1.0, 0.5, 0.16) * glows[i].w * max(dot(n, l) / sqrt(r2 + 0.01) * 0.8 + 0.2, 0.0) / (1.0 + r2 * 0.45);
-      }
-      vec3 c = base * light;
-      c = mix(c, c * 0.5, lines(P, n, 4.0, 0.045) * 0.8);
-      c = mix(c, c * 0.72, lines(P, n, 1.0, 0.012) * 0.45);
-      c += shine * 0.16;
-      // The seam: halfway between the two worlds.
-      float seam = 1.0 - smoothstep(0.10, 0.10 + fwidth(P.y) * 1.5, abs(P.y));
-      c = mix(c, vec3(1.0, 0.86, 0.42) * 1.15, seam);
-      c = mix(c, vec3(0.42, 0.25, 0.22), 1.0 - exp(-distance(cameraPosition, P) * 0.007));
-      gl_FragColor = vec4(c, 1.0);
-      #include <colorspace_fragment>
-    }`,
-});
-
 function padMesh(pad) {
   const g = new THREE.Group(), p = padPoint(pad), up = normal(p);
   g.position.set(...p);
@@ -136,10 +86,10 @@ export function createView(canvas, w0) {
   renderer.autoClear = false;
   const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(75, 1, 0.05, 200);
   const light = () => new THREE.HemisphereLight('#fff4e0', '#8a6a60', 2.4);
-  const arena = arenaMaterial();
-  scene.add(new THREE.Mesh(arenaGeometry(), arena), light());
+  const arena = arenaMaterials(LAMPS, GLOWS), shell = new THREE.Mesh(arenaGeometry(), arena.materials.stripes), bulb = new THREE.MeshBasicMaterial();
+  scene.add(shell, light());
   for (const l of LAMPS) {
-    const m = new THREE.Mesh(new THREE.SphereGeometry(0.55, 24, 16), new THREE.MeshBasicMaterial({ color: '#fff4d8' }));
+    const m = new THREE.Mesh(new THREE.SphereGeometry(0.55, 24, 16), bulb);
     m.position.set(...l);
     scene.add(m);
   }
@@ -159,6 +109,7 @@ export function createView(canvas, w0) {
     const key = side + look;
     if (!fighters.has(key)) {
       const body = gladiator(look, TEAM[side], reflections), group = new THREE.Group(), guns = Object.fromEntries(WEAPON_KEYS.map((k) => [k, gun(k)]));
+      shine(side, body);
       group.add(body.root);
       body.hands.add(...Object.values(guns));
       const shadow = new THREE.Mesh(new THREE.CircleGeometry(0.55, 24), new THREE.MeshBasicMaterial({ color: '#1a0f0d', transparent: true, opacity: 0.35, depthWrite: false }));
@@ -167,6 +118,19 @@ export function createView(canvas, w0) {
     }
     return fighters.get(key);
   }
+  let style = LOOKS.stripes;
+  /** Your opponent's armour and suit shine a little in a dark arena. */
+  function shine(side, body) {
+    body.root.traverse((o) => { if (side && (o.name === 'paint' || o.name === 'suit') && o.material) o.material.emissive.set(TEAM[side].paint).multiplyScalar(style.rival); });
+  }
+  /** Change how the arena looks, at any time. */
+  function setLook(key) {
+    style = LOOKS[key];
+    shell.material = arena.materials[key];
+    bulb.color.set(style.lamp);
+    for (const [k, f] of fighters) shine(+k[0], f.body);
+  }
+  setLook('stripes');
   const shots = new Map(), fx = createEffects(scene);
   function rocket() {
     const g = gun('rocketShot'), flame = jet(0.05, 0.75);
@@ -268,7 +232,7 @@ export function createView(canvas, w0) {
     }
     fx.update(dt, camera.position);
     const glows = fx.glows(w.rockets.filter((r) => !r.ball).map((r) => r.pos), GLOWS);
-    arena.uniforms.glows.value.forEach((u, i) => (glows[i] ? u.set(...glows[i][0], glows[i][1]) : u.set(0, 0, 0, 0)));
+    arena.glows.value.forEach((u, i) => (glows[i] ? u.set(...glows[i][0], glows[i][1]) : u.set(0, 0, 0, 0)));
 
     portals.forEach((p) => p.draw(renderer, scene, camera, portals, dt));
     renderer.clear();
@@ -332,7 +296,7 @@ export function createView(canvas, w0) {
     if (event.type === 'portal') PORTALS.forEach((_, i) => { ripple(portalPoint(i)); const q = portalPoint(i); fx.sparks(add(q, normal(q), 0.6), '#a9dcff', 22, 6, 0.1); fx.burst(add(q, normal(q), 0.4), PORTAL, 2.4); });
     if (event.type === 'kill') { fx.sparks(event.pos, team(event.who).paint, 40, 7, 0.2); fx.sparks(event.pos, team(event.who).glow, 14, 6, 0.12); }
   }
-  return { render, show };
+  return { render, show, setLook };
 }
 
 /** Blend two simulation snapshots for display. */
