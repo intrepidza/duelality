@@ -1,4 +1,4 @@
-# Duality
+# Duelality
 
 Arena shooter prototype: curved walls you can run up, jump pads that flip you between floor and roof, forward pads, portals that carry players and shots between the far ends, seven guns including a portal gun, a bot, and 1v1 matches by invite link.
 
