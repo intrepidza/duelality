@@ -8,7 +8,7 @@ import { spawn, step, look, eye, feet, viewDir, knock, DEFAULTS, CENTRE, GATE_RA
 
 // refire in seconds, spread in radians, damage per bullet or pellet
 export const WEAPONS = {
-  machine: { name: 'Machine gun', damage: 7, refire: 0.1, spread: 0.014, start: 100, pickup: 50, max: 200 },
+  machine: { name: 'Machine gun', damage: 7, refire: 0.1, spread: 0.014, endless: true, start: 1, max: 1 },
   rocket: { name: 'Rocket launcher', damage: 100, refire: 0.8, speed: 28, splash: 3.75, start: 0, pickup: 10, max: 30 },
   sniper: { name: 'Sniper rifle', damage: 70, head: 2, refire: 1.4, spread: 0, start: 0, pickup: 8, max: 20 },
   grenade: { name: 'Grenade launcher', damage: 100, refire: 0.8, speed: 21, lob: 3, fuse: 2.5, splash: 4.5, start: 0, pickup: 8, max: 20 },
@@ -157,7 +157,7 @@ function placeGate(w, p, i) {
 function fire(w, p, seen) {
   const gun = WEAPONS[p.weapon], from = eye(p.s);
   const dir = viewDir(p.s);
-  p.ammo[p.weapon]--;
+  if (!gun.endless) p.ammo[p.weapon]--;
   p.shots++;
   p.cool = gun.refire;
   if (gun.speed) {

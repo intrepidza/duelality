@@ -45,7 +45,10 @@ test('pads and pickups never overlap', () => {
 test('machine gun wears down a target in front', () => {
   const w = duel(); run(w, [shoot, idle], 1);
   assert.ok(w.players[1].health < 60 && w.players[1].health > 0, `${w.players[1].health}`);
-  assert.equal(w.players[0].ammo.machine, 90);
+});
+test('the machine gun never runs out', () => {
+  const w = duel(), [a, b] = w.players; b.dead = 99; run(w, [shoot, idle], 25);
+  assert.ok(a.shots > 200, `${a.shots}`); assert.equal(a.weapon, 'machine');
 });
 test('sniper: 70 to the body, a headshot kills', () => {
   for (const [pitch, left] of [[-0.09, 30], [0, 0]]) {
@@ -207,8 +210,8 @@ test('plasma: each ball hurts more than the last, and other guns work while it r
   give(a, 'plasma', 20); a.s.pitch = -0.12;
   for (let i = 0; i < 4; i++) { b.health = 100; place(b, 10, 9, -1, [0, 0, 1]); stepGame(w, [shoot, idle], TICK); run(w, [idle, idle], 0.35); damage.push(100 - b.health); }
   assert.deepEqual(damage, WEAPONS.plasma.balls.map((x) => x.damage));
-  run(w, [{ ...shoot, weapon: 'machine' }, idle], 0.5);
-  assert.ok(a.ammo.machine < 100);
+  const before = a.shots; run(w, [{ ...shoot, weapon: 'machine' }, idle], 0.5);
+  assert.ok(a.shots > before); assert.equal(a.weapon, 'machine');
 });
 test('the machine gun and portal gun are never pickups, and every other gun has one on the floor and one on the roof', () => {
   for (const k of Object.keys(WEAPONS)) assert.deepEqual(PICKUPS.filter((p) => p.kind === k).map((p) => p.side), ['machine', 'gate'].includes(k) ? [] : [-1, 1], k);
