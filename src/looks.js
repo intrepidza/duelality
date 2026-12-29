@@ -23,6 +23,10 @@ export const LOOKS = {
     name: 'Meadow stripes', dial: ['#5fce61', '#7d9dff'], rival: 0, floor: '#3a9a3c', wall: '#f7dfae', roof: '#2a4fb8', fog: '#4a2b2c', lamp: '#fff1d0', amb: 0.46, lit: 0.8,
     glsl: STRIPES,
   },
+  lagoon: {
+    name: 'Lagoon stripes', dial: ['#5fce61', '#3fc0c8'], rival: 0, floor: '#3a9a3c', wall: '#f7dfae', roof: '#14727f', fog: '#4a2b2c', lamp: '#fff1d0', amb: 0.46, lit: 0.8,
+    glsl: STRIPES,
+  },
   night: {
     name: 'Night grid', dial: ['#ff7a52', '#3fc0c8'], rival: 0.5, floor: '#ff4326', wall: '#c9d2ff', roof: '#12c4f5', fog: '#07080f', lamp: '#dfe6ff', amb: 0.5, lit: 0.7,
     glsl: `
