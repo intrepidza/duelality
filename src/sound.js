@@ -6,7 +6,7 @@ import { add, cross, dot, len } from './vec.js';
 const RECORDED = {
   machine: [['machine'], 0.5, 0.06], rocket: [['rocket'], 0.75, 0.04], grenade: [['grenade'], 0.75, 0.05], sniper: [['sniper'], 0.85, 0.03],
   explode: [['explode1', 'explode2'], 1, 0.08], bounce: [['bounce'], 0.45, 0.12], bolt: [['bolt'], 0.3, 0.03], gun: [['gun'], 0.45, 0.04],
-  shotgun: [['shotgun'], 0.95, 0.04], plasma: [['plasma'], 0.6, 0.03], fizz: [['fizz'], 0.7, 0.06], recharge: [['recharge'], 0.35, 0], spawn: [['spawn'], 0.25, 0.02], portal: [['portal'], 0.6, 0.01], warp: [['warp'], 0.45, 0.08],
+  shotgun: [['shotgun'], 0.95, 0.04], plasma: [['plasma'], 0.6, 0.03], fizz: [['fizz'], 0.7, 0.06], recharge: [['recharge'], 0.35, 0], spawn: [['spawn'], 0.25, 0.02], portal: [['portal'], 0.4, 0.01], warp: [['warp'], 0.45, 0.08],
   hit: [['hit'], 0.85, 0.05], head: [['head'], 1, 0.02],
 };
 const FILES = [...new Set(Object.values(RECORDED).flatMap(([f]) => f)), 'motor'];
