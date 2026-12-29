@@ -2,7 +2,7 @@ import { createView, blend, ZOOM } from './view.js';
 import { LOOKS } from './looks.js';
 import { createInput } from './input.js';
 import { createSound } from './sound.js';
-import { createMusic } from './music.js';
+import { createMusic, TRACKS } from './music.js';
 import { createBot } from './bot.js';
 import { buildNav } from './nav.js';
 import { createGame, stepGame, WEAPONS, WEAPON_KEYS } from './game.js';
@@ -75,10 +75,15 @@ try { savedBright = localStorage.getItem('duality-lighting') ?? savedBright; } c
 setBright(savedBright);
 $('bright').addEventListener('input', (e) => { setBright(e.target.value); try { localStorage.setItem('duality-lighting', e.target.value); } catch {} });
 
-// Music volume, 0 to 1. Yours alone, like the look.
+// Music volume, 0 to 1, and track. Yours alone, like the look.
 let loud = 0.6;
 try { const v = parseFloat(localStorage.getItem('duality-music')); if (v >= 0 && v <= 1) loud = v; } catch {}
-const music = createMusic(loud);
+let track = 'arena';
+try { const k = localStorage.getItem('duality-track'); if (Object.hasOwn(TRACKS, k)) track = k; } catch {}
+const music = createMusic(loud, track);
+$('track-pick').innerHTML = Object.entries(TRACKS).map(([k, t]) => `<option value="${k}">${t.name}</option>`).join('');
+$('track-pick').value = track;
+$('track-pick').addEventListener('change', (e) => { music.setTrack(e.target.value); startAudio(); try { localStorage.setItem('duality-track', e.target.value); } catch {} });
 function startAudio() { try { music.start(sound.start()); } catch {} }
 function showMusic() { $('music').value = loud; $('o-music').textContent = loud ? Math.round(loud * 100) + '%' : 'Off'; }
 $('music').addEventListener('input', (e) => { loud = +e.target.value; music.setVolume(loud); showMusic(); try { localStorage.setItem('duality-music', loud); } catch {} });
