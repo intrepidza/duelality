@@ -10,8 +10,13 @@ export const BOUNDS = { min: [-40, -8.4, -32], max: [40, 8.4, 32] };
 const ROOMS = [[38, 18, 11], [19, 30, 11]]; // half x, half z, corner radius
 const PILLARS = [[-24, 0, 2], [24, 0, 2]]; // x, z, radius
 const SPINE = { halfLength: 9, radius: 1.2 }; // free-standing wall along z through the centre
-const FLOOR_HILLS = [[0, 20, 7, 1.5], [0, -20, 7, 1.5]]; // x, z, radius, height
-const ROOF_HILLS = [[12, 0, 6.5, 1.4], [-12, 0, 6.5, 1.4]];
+// Raised areas. 'mounds' is the first design, kept to go back to: change LAYOUT and raise PROTOCOL in duel.js, as both
+// players need the same arena. The whole game as it was then is on the branch arena-with-mounds.
+const LAYOUTS = { // each hill: x, z, radius, height
+  flat: { floor: [], roof: [] },
+  mounds: { floor: [[0, 20, 7, 1.5], [0, -20, 7, 1.5]], roof: [[12, 0, 6.5, 1.4], [-12, 0, 6.5, 1.4]] },
+};
+const LAYOUT = LAYOUTS.flat;
 
 // side: -1 = on the floor, 1 = on the roof. The roof set mirrors the floor set.
 export const PAD_RADIUS = 1.6;
@@ -52,7 +57,7 @@ export function plan(x, z) {
 
 export function field(p) {
   const [x, y, z] = p;
-  const v = Math.min(y + HALF_HEIGHT - hills(x, z, FLOOR_HILLS), HALF_HEIGHT - hills(x, z, ROOF_HILLS) - y);
+  const v = Math.min(y + HALF_HEIGHT - hills(x, z, LAYOUT.floor), HALF_HEIGHT - hills(x, z, LAYOUT.roof) - y);
   const a = CURVE - plan(x, z), b = CURVE - v;
   return CURVE - Math.hypot(Math.max(a, 0), Math.max(b, 0)) - Math.min(Math.max(a, b), 0);
 }

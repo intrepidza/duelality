@@ -11,6 +11,7 @@ Arena shooter prototype: curved walls you can run up, jump pads that flip you be
 - `src/portal.js` draws the two fixed wall portals, including the live view through them. `src/gates.js` draws the ones players place with the portal gun; your own show the other end live, one at a time and within 24 m. Shots of every kind go through the shooter's own pair, the way the view shows (`gateWindow` in `src/sim.js`).
 - `src/guns.js` builds the six guns and the rocket. `src/puffs.js` draws fire and smoke. `src/view.js`, `models.js`, `effects.js` and `mesh.js` draw. `src/surface.js` builds the arena's triangles. `src/looks.js` holds the arena's looks (Sunset stripes and Night grid), picked in the menu and saved per player. `src/sound.js` plays the recorded effects in `assets/sfx/` (made with ElevenLabs). `src/music.js` loops the background track in `assets/music/` (also ElevenLabs) without a gap, at a volume set in the menu and saved per player.
 - `src/input.js` and `src/main.js` handle controls, HUD and tuning.
+- The arena's raised areas are switched off. To bring them back, set `LAYOUT` to `LAYOUTS.mounds` in `src/arena.js` and raise `PROTOCOL` in `src/duel.js`. The branch `arena-with-mounds` holds the whole game as it was with them.
 - Movement values, including `jumpAnywhere`, are in `DEFAULTS` in `src/sim.js`.
 
 ## Playing a friend

@@ -8,7 +8,7 @@ import { add, len, dot, norm, flat, cross } from '../src/vec.js';
 
 const idle = { forward: 0, right: 0, jump: false, fire: false }, run = { ...idle, forward: 1 };
 const face = (s, at) => { const d = add(at, eye(s), -1); s.fwd = norm(flat(d, s.up)); s.pitch = Math.asin(dot(norm(d), s.up)); };
-const SPOTS = { floor: [16, -6.9, 4], floor2: [16, -6.9, -14], roof: [8, 6.9, 14], north: [10, 0, -29.8], south: [10, 0, 29.8], curve: [10, -5, 28.5], hill: [2, 5.6, -20], pillar: [21.9, 0, 0] };
+const SPOTS = { floor: [16, -6.9, 4], floor2: [16, -6.9, -14], roof: [8, 6.9, 14], north: [10, 0, -29.8], south: [10, 0, 29.8], curve: [10, -5, 28.5], roof2: [2, 6.9, -20], pillar: [21.9, 0, 0] };
 const at = (k) => project(SPOTS[k], 8);
 const solo = () => { const w = createGame(['A', 'B']); w.pickups = []; w.players[1].dead = 1e9; return w; };
 const go = (w, cmd, ticks) => { const out = []; for (let i = 0; i < ticks; i++) out.push(...stepGame(w, [cmd, idle], TICK)); return out; };
