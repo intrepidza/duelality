@@ -380,13 +380,16 @@ function reloadSoon(who) {
 let markFor = 0, redness = 0, burn = 0, newsFor = 0, warp = 0;
 const say = (text, seconds = 2) => { $('news').textContent = text; newsFor = seconds; };
 
+/** The announcer speaks, over quieter music. The music stays down from one number of the countdown to the next. */
+const announce = (word) => { const length = sound.announce(word); if (length) music.duck(length + 0.5); };
+
 function react(e) {
   const ear = { eye: eye(me().s), up: me().s.up, fwd: me().s.fwd }, mine = e.who === ME;
   const at = e.pos ?? (mine || e.who === undefined ? null : eye(w.players[e.who].s));
   if (e.type === 'start') { begin(); view.clear(); say('Warm up', 1.5); return; }
-  if (e.type === 'go') { view.clear(); pick = null; sound.play('go', null, ear, 1, 1.25); say('Fight!', 1.5); return; }
-  if (e.type === 'sudden') { sound.play('go', null, ear); say('Level! Next kill wins', 3); return; }
-  if (e.type === 'over') { sound.play('go', null, ear, 1, e.winner === ME ? 1.25 : 0.6); say('', 0); return; }
+  if (e.type === 'go') { view.clear(); pick = null; announce('fight'); say('Fight!', 1.5); return; }
+  if (e.type === 'sudden') { sound.play('sudden', null, ear); say('Level! Next kill wins', 3); return; }
+  if (e.type === 'over') { announce(e.winner === ME ? 'win' : 'lose'); say('', 0); return; }
   if (e.type === 'spawn' || e.type === 'portal' || e.type === 'travel') prev[e.who] = snap(w.players[e.who]);
   view.show(e, w, { me: ME, third });
   const deep = e.ball ? 1.25 - e.ball * 0.14 : 1; // bigger plasma balls sound deeper and louder
@@ -430,6 +433,7 @@ function board() {
   $('board').tBodies[0].innerHTML = rows.map((q) => `<tr${q.id === ME ? ' class="me"' : ''}><td>${safe(q.id === ME ? myName || 'You' : theirName())}</td><td>${q.frags}</td><td>${q.deaths}</td>${ping ? `<td>${q.id === ME ? '' : `${ping} ms`}</td>` : ''}</tr>`).join('');
 }
 
+const NUMBERS = [null, 'one', 'two', 'three', 'four', 'five'];
 let counted = 0;
 /** Where the match stands: who is ready, the countdown, the clock and the result. */
 function matchHud() {
@@ -452,7 +456,8 @@ function matchHud() {
   $('count').hidden = !count;
   $('count-n').textContent = count || '';
   $('count-ask').textContent = `${press} again to stop`;
-  if (count && count !== counted) sound.play('count', null, { eye: [0, 0, 0], up: [0, 1, 0], fwd: [0, 0, 1] }, 1, 0.8);
+  if (count && count !== counted) announce(NUMBERS[count]);
+  if (counted && !count && phase !== 'live') sound.hush(); // somebody stopped the countdown
   counted = count;
   $('friend-goal').textContent = net?.role === 'guest' && m ? `Match type, set by your friend: ${goalText(m)}` : '';
   $('goal-when').textContent = net?.role !== 'guest' && phase === 'live' ? 'Changes count from the next match.' : '';

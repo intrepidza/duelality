@@ -6,12 +6,14 @@ export const TRACKS = {
   metal: { name: 'Industrial metal', loop: 4962728 / 48000 },
 };
 const START = 0.5;
+const UNDER = 0.35; // how much of the music is left while the announcer speaks
 const LOUDEST = 0.4; // at 100%, still under the guns and hit sounds
 
 export function createMusic(volume, track) {
   let ctx, out, loading = null, now = null; // loading: track being fetched. now: { track, src, gain } being heard
-  const level = () => (document.hidden ? 0 : LOUDEST * volume ** 2); // squared, so the slider feels even to the ear
-  const fade = () => { if (out) out.gain.setTargetAtTime(level(), ctx.currentTime, 0.08); };
+  let under = null; // a timer, while the music is held down for the announcer
+  const level = () => (document.hidden ? 0 : LOUDEST * volume ** 2 * (under ? UNDER : 1)); // squared, so the slider feels even to the ear
+  const fade = (slow = 0.08) => { if (out) out.gain.setTargetAtTime(level(), ctx.currentTime, slow); };
   // Each track is downloaded the first time it is needed, so with the music off it costs nothing.
   async function load() {
     if (!ctx || !volume || loading === track || (!loading && now?.track === track)) return;
@@ -35,7 +37,7 @@ export function createMusic(volume, track) {
     } catch (e) { console.warn('Music not loaded', e.message); }
     if (loading === mine) loading = null;
   }
-  document.addEventListener('visibilitychange', fade);
+  document.addEventListener('visibilitychange', () => fade());
   return {
     /** Call from a click: browsers keep a page silent until then. */
     start(context) {
@@ -50,6 +52,8 @@ export function createMusic(volume, track) {
     },
     /** 0 is off, 1 is full. */
     setVolume(v) { volume = v; fade(); load(); },
+    /** Hold the music down for a while, so a voice is heard over it. */
+    duck(seconds) { clearTimeout(under); under = setTimeout(() => { under = null; fade(0.3); }, seconds * 1000); fade(); },
     /** The old track plays on until the new one is ready. */
     setTrack(k) { track = k; load(); },
     get playing() { return now?.track ?? null; },
