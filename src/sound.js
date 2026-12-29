@@ -9,13 +9,15 @@ const RECORDED = {
   // A clear ring on top, so a hit is never missed. A headshot rings higher and louder.
   hit: [['hit'], 0.85, 0.05, ['ping', 0.3, 0.7]], head: [['head'], 1, 0.02, ['ping', 0.75, 1]],
   jump: [['jump'], 0.25, 0.08], double: [['jet'], 0.5, 0.05], land: [['land'], 0.3, 0.1], pad: [['pad'], 0.45, 0.03], boost: [['boost'], 0.5, 0.04],
-  hurt: [['hurt'], 0.6, 0.08], health: [['health'], 0.4, 0], kill: [['kill'], 0.6, 0], death: [['death'], 0.6, 0.02], gate: [['gate'], 0.5, 0.02], dud: [['dud'], 0.35, 0.03],
+  // Voices, louder the worse it gets.
+  grunt: [['grunt1', 'grunt2'], 0.4, 0.05], pain: [['pain1', 'pain2'], 0.62, 0.05], cry: [['cry1', 'cry2'], 0.85, 0.04], shout: [['shout1', 'shout2'], 1, 0.03],
+  hurt: [['hurt'], 0.4, 0.08], health: [['health'], 0.4, 0], kill: [['kill'], 0.6, 0], death: [['death'], 0.4, 0.02], gate: [['gate'], 0.5, 0.02], dud: [['dud'], 0.35, 0.03],
 };
 const FILES = [...new Set(Object.values(RECORDED).flatMap(([f, , , also]) => (also ? [...f, also[0]] : f))), 'motor'];
 
 export function createSound() {
   let ctx, world, alerts;
-  const clips = {}, motors = new Map();
+  const clips = {}, motors = new Map(), voices = {};
   const raw = FILES.map((f) => fetch(`assets/sfx/${f}.wav`).then((r) => { if (!r.ok) throw new Error(`${f}: ${r.status}`); return r.arrayBuffer(); }).catch((e) => { console.warn('Sound not loaded', e.message); return null; }));
 
   const chain = (gain, pan, to) => {
@@ -45,21 +47,29 @@ export function createSound() {
       raw.forEach(async (r, i) => { const b = await r; if (b) clips[FILES[i]] = await ctx.decodeAudioData(b); });
       return ctx;
     },
-    /** at: world position, or null for sounds in your own head. speed also shifts pitch: below 1 is deeper. */
+    /** at: world position, or null for sounds in your own head. speed also shifts pitch: below 1 is deeper. Returns a way to cut it short. */
     play(name, at, ear, loud = 1, speed = 1) {
-      if (!world || !RECORDED[name]) return;
+      if (!world || !RECORDED[name]) return null;
       const v = heard(at, ear), to = name === 'hit' || name === 'head' ? alerts : world, [files, volume, vary, also] = RECORDED[name];
       const start = (file, gain, rate) => {
-        if (!clips[file]) return; // still loading
+        if (!clips[file]) return null; // still loading
         const n = ctx.createBufferSource();
         n.buffer = clips[file];
         n.playbackRate.value = rate;
-        n.connect(chain(gain * loud * v.gain, v.pan, to).g);
+        const { g } = chain(gain * loud * v.gain, v.pan, to);
+        n.connect(g);
         n.start();
+        return () => { g.gain.setTargetAtTime(0, ctx.currentTime, 0.02); n.stop(ctx.currentTime + 0.12); };
       };
-      start(files[Math.floor(Math.random() * files.length)], volume, speed * (1 + (Math.random() * 2 - 1) * vary));
+      const cut = start(files[Math.floor(Math.random() * files.length)], volume, speed * (1 + (Math.random() * 2 - 1) * vary));
       if (also) start(...also);
       if (name === 'sniper') setTimeout(() => this.play('bolt', at, ear), 380);
+      return cut;
+    },
+    /** One voice for each player: a new cry cuts off the last. */
+    voice(who, name, at, ear, speed) {
+      voices[who]?.();
+      voices[who] = this.play(name, at, ear, 1, speed);
     },
     /** Keep a motor roar on every rocket in flight. Call each frame; an empty list silences them. */
     rockets(list, ear) {

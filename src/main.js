@@ -308,6 +308,19 @@ function compass(s) {
 /** Which wall this is, by the side of the room it stands on: you face it by looking against its normal. */
 const wallName = (n, [x, , z]) => Math.abs(x) < 7 && Math.abs(z) < 15 ? 'Center wall' : Math.hypot(Math.abs(x) - 24, z) < 8 ? 'Pillar' : `${pointOf(headingOf(mul(n, -1)), ['North', 'East', 'South', 'West'])} wall`;
 
+// Each character has a voice of its own, by pitch.
+const VOICE = { gridiron: 0.88, pugil: 0.95, cannonball: 0.82, slipstream: 1.04, centurion: 0.91 };
+const cried = [];
+/** Cry out by how much health is left. Rapid fire gets one cry in a while, unless it has just got worse. */
+function cryOut(q, at, ear) {
+  if (q.dead) return; // the death shout covers it
+  const level = q.health >= 60 ? 0 : q.health >= CRITICAL ? 1 : 2, last = cried[q.id], now = clock();
+  if (last && now - last.at < 0.7 && level <= last.level) return;
+  cried[q.id] = { at: now, level };
+  sound.voice(q.id, ['grunt', 'pain', 'cry'][level], at, ear, VOICE[q.look]);
+}
+
+const CRITICAL = 25; // below this much health, a red border shows
 let markFor = 0, redness = 0, burn = 0, newsFor = 0, warp = 0;
 const say = (text, seconds = 2) => { $('news').textContent = text; newsFor = seconds; };
 
@@ -332,10 +345,12 @@ function react(e) {
     sound.play(e.kind === 'health' ? 'health' : 'gun', at, ear);
     if (mine) say(e.kind === 'health' ? '+25 health' : WEAPONS[e.kind].name, 1.2);
   } else if (e.type === 'hurt') {
+    cryOut(w.players[e.who], at, ear);
     if (mine) { redness = Math.min(1, redness + 0.25 + e.damage / 100); sound.play('hurt', null, ear); }
     else if (e.by === ME) { markFor = e.head ? 0.3 : 0.2; sound.play(e.head ? 'head' : 'hit', null, ear); }
   } else if (e.type === 'kill') {
     sound.play(mine ? 'death' : 'kill', null, ear);
+    sound.voice(e.who, 'shout', mine ? null : at, ear, VOICE[w.players[e.who].look]);
     say(e.who === e.by ? (mine ? 'You blew yourself up' : `${them()} went up in smoke`) : mine ? `${them()} fragged you` : `${e.head ? 'Headshot! ' : ''}You fragged ${them().toLowerCase()}`);
   } else if (e.type === 'spawn') { if (mine) pick = null; sound.play('spawn', at, ear); }
   else if (e.type === 'portal' || e.type === 'travel') { if (mine) warp = 1; sound.play('portal', at, ear); }
@@ -361,7 +376,8 @@ function hud(dt, cross) {
   $('dot').setAttribute('transform', `translate(${Math.max(-21, Math.min(21, Math.hypot(n[0], n[2]) * 30))} ${n[1] * 13})`);
   $('health').textContent = p.health;
   $('bar').style.width = p.health + '%';
-  $('vitals').classList.toggle('low', p.health <= 25);
+  $('vitals').classList.toggle('low', p.health < CRITICAL);
+  $('edge').hidden = p.dead > 0 || p.health >= CRITICAL;
   for (const k of WEAPON_KEYS) {
     const el = $('g-' + k);
     el.className = `gun${p.owned[k] ? '' : ' none'}${p.owned[k] && !p.ammo[k] ? ' empty' : ''}${p.weapon === k ? ' on' : ''}`;

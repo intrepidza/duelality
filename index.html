@@ -92,6 +92,8 @@ small{font-size:15px}
 #gates{position:absolute;left:50%;top:calc(50% + 34px);transform:translateX(-50%);display:flex;gap:8px;visibility:hidden}
 #gates i{width:14px;height:14px;border-radius:50%;border:3px solid #2fe6b0;background:#2a151180;box-shadow:0 0 0 1.5px #2a1511}#gates i.set{background:#2fe6b0}#gates i+i{border-color:#ff8a1f}#gates i+i.set{background:#ff8a1f}
 #red{position:absolute;inset:0;opacity:0;background:radial-gradient(ellipse at center,transparent 45%,#c0140cd0)}
+#edge{position:absolute;inset:0;border:10px solid #ff1f14;box-shadow:inset 0 0 70px 12px #e0140cc0;animation:throb 1.1s ease-in-out infinite alternate}#edge[hidden]{display:none}
+@keyframes throb{to{opacity:.6}}@media(prefers-reduced-motion:reduce){#edge{animation:none}}
 #warp{position:absolute;inset:0;opacity:0;background:radial-gradient(ellipse,#cfeaff40 0,#4aa8ffb0 60%,#123a8ae0)}
 #jet{position:absolute;inset:55% 0 0;opacity:0;background:radial-gradient(ellipse 32% 85% at 34% 106%,#fff3c0e0,#ff9a2eb0 40%,#ff4d1200),radial-gradient(ellipse 32% 85% at 66% 106%,#fff3c0e0,#ff9a2eb0 40%,#ff4d1200)}
 #hint{position:fixed;top:92px;left:50%;transform:translateX(-50%);width:max-content;max-width:90vw;background:#2a1511d9;color:#fff;padding:6px 14px;border-radius:6px;pointer-events:none}
@@ -113,7 +115,7 @@ small{font-size:15px}
 <body>
 <canvas id="view" aria-label="3D arena"></canvas>
 <div id="hud">
-  <div id="red"></div><div id="warp"></div><div id="jet"></div>
+  <div id="edge" hidden></div><div id="red"></div><div id="warp"></div><div id="jet"></div>
   <div id="cross"><i></i><i></i><i></i><i></i><svg id="mark" viewBox="0 0 34 34" stroke="#ffd23c" stroke-width="3"><path d="M4 4l8 8M30 4l-8 8M4 30l8-8M30 30l-8-8"/></svg></div>
   <div id="balls"><i></i><i></i><i></i><i></i></div>
   <div id="gates"><i></i><i></i></div>
