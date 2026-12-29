@@ -12,7 +12,7 @@ export const WEAPONS = {
   rocket: { name: 'Rocket launcher', damage: 100, refire: 0.8, speed: 28, splash: 3.75, start: 0, pickup: 10, max: 30 },
   sniper: { name: 'Sniper rifle', damage: 70, head: 2, refire: 1.4, spread: 0, start: 0, pickup: 8, max: 20 },
   grenade: { name: 'Grenade launcher', damage: 100, refire: 0.8, speed: 21, lob: 3, fuse: 2.5, splash: 4.5, start: 0, pickup: 8, max: 20 },
-  // Two barrels, `refire` seconds apart. The reload starts with the first shot, and fills both even if only one was fired.
+  // Two barrels, `refire` seconds apart. Every shot starts the reload again, and it fills both even if only one was fired.
   shotgun: { name: 'Shotgun', damage: 8, pellets: 10, refire: 0.18, barrels: 2, reload: 0.9, spread: 0.075, start: 0, pickup: 10, max: 30 },
   // Four balls, each bigger than the last, then `recharge` seconds before the first again. damage and splash are the
   // biggest ball's. In flight each grows without limit, by its starting size again every `growth` metres and ever
@@ -177,7 +177,7 @@ function fire(w, p, seen) {
   if (!gun.endless) p.ammo[p.weapon]--;
   p.shots++;
   p.cool = gun.refire;
-  if (gun.barrels) { if (!p.barrels) p.reload = gun.reload; p.barrels++; }
+  if (gun.barrels) { p.reload = gun.reload; p.barrels++; }
   if (gun.speed) {
     const shot = { id: p.shots * 2 + p.id, owner: p.id, pos: add(from, dir, 0.5), vel: mul(dir, gun.speed), face: p.s.fwd };
     if (gun.fuse) w.grenades.push({ ...shot, vel: add(shot.vel, p.s.up, gun.lob), up: p.s.up, fuse: gun.fuse });
