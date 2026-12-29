@@ -233,6 +233,12 @@ test('rocket jumps go higher than a jump but always return to the same side', ()
     assert.equal(surfaceOf(normal(a.s.pos)), side < 0 ? 'Floor' : 'Roof');
   }
 });
+test('picking up a gun adds it without putting it in your hands', () => {
+  const w = createGame(['A']), a = w.players[0], item = w.pickups.find((p) => p.kind === 'rocket');
+  a.s.pos = [...item.pos]; stepGame(w, [idle], TICK);
+  assert.ok(a.owned.rocket && a.ammo.rocket); assert.equal(a.weapon, 'machine');
+  stepGame(w, [{ ...idle, weapon: 'rocket' }], TICK); assert.equal(a.weapon, 'rocket');
+});
 test('health heals 25, is left alone at full health, and comes back', () => {
   const w = createGame(['A']), a = w.players[0], item = w.pickups.find((p) => p.kind === 'health');
   place(a, item.x, item.z, item.side, [1, 0, 0]);

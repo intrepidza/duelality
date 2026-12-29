@@ -276,12 +276,11 @@ function collect(w, p, item) {
     p.health = Math.min(MAX_HEALTH, p.health + HEAL);
     item.wait = HEALTH_RETURN;
   } else {
-    const gun = WEAPONS[item.kind], fresh = !p.owned[item.kind];
-    if (!fresh && p.ammo[item.kind] >= gun.max) return;
+    const gun = WEAPONS[item.kind];
+    if (p.owned[item.kind] && p.ammo[item.kind] >= gun.max) return;
     p.owned[item.kind] = true;
     p.ammo[item.kind] = Math.min(gun.max, p.ammo[item.kind] + gun.pickup);
     item.wait = GUN_RETURN;
-    if (fresh) selectWeapon(p, item.kind);
   }
   w.events.push({ type: 'pickup', who: p.id, kind: item.kind });
 }

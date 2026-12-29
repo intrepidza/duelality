@@ -23,6 +23,7 @@ const SLIDERS = [
   ['size', 'Character size', 1, 2, 0.1, '×'],
 ];
 const BASE = { ...DEFAULTS, sens: 1, fov: 90, behind: 3, bot: 'normal' };
+const GUN_KEYS = { Digit2: 'machine', KeyE: 'rocket', KeyR: 'sniper', KeyQ: 'grenade', KeyX: 'shotgun', KeyC: 'plasma', KeyZ: 'gate' };
 const SAVE = 2; // saves from before this lose their camera distance, which the wheel used to leave wherever it stopped
 const tune = { ...BASE };
 try {
@@ -224,10 +225,6 @@ document.addEventListener('pointerlockchange', () => {
 });
 
 const zooming = () => input.zoom() && me().weapon !== 'gate' && !me().dead;
-function cycle(by) {
-  const have = WEAPON_KEYS.filter((k) => me().owned[k] && me().ammo[k]), i = have.indexOf(pick ?? me().weapon);
-  if (have.length) pick = have[(i + by + have.length) % have.length];
-}
 /** Mouse wheel: in to first person, out to third and further back. */
 function dolly(by) {
   const [near, far] = [1.5, 10];
@@ -249,8 +246,7 @@ const input = createInput(canvas, { jump: $('jump'), fire: $('fire') }, {
   onWheel: dolly,
   onKey(code) {
     if (code === 'KeyV') third = !third;
-    if (code === 'KeyQ') cycle(1);
-    if (/^Digit[1-7]$/.test(code)) pick = WEAPON_KEYS[code[5] - 1];
+    if (GUN_KEYS[code]) pick = GUN_KEYS[code];
     if (code === 'KeyF') toggleFull();
     if (code === 'KeyP' || code === 'Escape') pause();
   },
@@ -288,7 +284,7 @@ if (self !== top) $('friends').hidden = true; // pages shown inside another site
 showNet();
 
 // HUD
-$('guns').innerHTML = WEAPON_KEYS.map((k, i) => `<button class="gun" id="g-${k}" aria-label="${WEAPONS[k].name}"><kbd>${i + 1}</kbd><span>${WEAPONS[k].name}</span><b></b></button>`).join('');
+$('guns').innerHTML = WEAPON_KEYS.map((k) => `<button class="gun" id="g-${k}" aria-label="${WEAPONS[k].name}"><kbd>${Object.keys(GUN_KEYS).find((c) => GUN_KEYS[c] === k).at(-1)}</kbd><span>${WEAPONS[k].name}</span><b></b></button>`).join('');
 for (const k of WEAPON_KEYS) $('g-' + k).addEventListener('pointerdown', () => (pick = k));
 // Compass: a strip of world directions, placed by where they lie from the way you face. Turned over on the roof,
 // east really is to your left when you look north, and the strip shows that.

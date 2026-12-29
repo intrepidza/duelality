@@ -68,7 +68,7 @@ export function createInput(canvas, buttons, { active, onLook, onKey, onWheel })
   return {
     clear,
     scores: () => keys.has('Tab'),
-    zoom: () => mouse.zoom || keys.has('KeyZ'),
+    zoom: () => mouse.zoom,
     command() {
       let forward = stick.forward, right = stick.right;
       for (const k of keys) if (MOVE[k]) { forward += MOVE[k][0]; right += MOVE[k][1]; }
