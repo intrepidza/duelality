@@ -22,7 +22,8 @@ const SLIDERS = [
   ['padSpeed', 'Pad speed', 12, 60, 1, ' m/s'], ['sens', 'Look sensitivity', 0.2, 4, 0.1, ''], ['fov', 'Field of view', 60, 100, 1, '°'], ['behind', 'Third-person distance', 1.5, 10, 0.5, ' m'],
   ['size', 'Character size', 1, 2, 0.1, '×'],
 ];
-const BASE = { ...DEFAULTS, sens: 1, fov: 90, behind: 4.5, bot: 'normal' };
+const BASE = { ...DEFAULTS, sens: 1, fov: 90, behind: 3, bot: 'normal' };
+const SAVE = 2; // saves from before this lose their camera distance, which the wheel used to leave wherever it stopped
 const tune = { ...BASE };
 try {
   const saved = JSON.parse(localStorage.getItem('duality-tuning') || '{}');
@@ -30,15 +31,16 @@ try {
     if (saved.speed === 10) delete saved.speed;
     if (saved.fov === 75) delete saved.fov;
   }
+  if (saved.save !== SAVE) delete saved.behind;
   Object.assign(tune, saved);
 } catch {}
 /** Only what differs from the defaults is kept, so new defaults reach everyone. */
-const save = () => { try { localStorage.setItem('duality-tuning', JSON.stringify(Object.fromEntries(Object.entries(tune).filter(([k, v]) => v !== BASE[k])))); } catch {} };
+const save = () => { try { localStorage.setItem('duality-tuning', JSON.stringify({ ...Object.fromEntries(Object.entries(tune).filter(([k, v]) => v !== BASE[k])), save: SAVE })); } catch {} };
 
 const nav = buildNav(), sound = createSound();
 // Online: net.duel runs the match. The host is player 0, as in a match against the bot, and the guest is player 1.
 let ME = 0, net = null, connecting = false, room = null, matches = 0;
-let w, bot, prev, entering = true, pick = null, playing = false, third = false, locked = false, bank = 0;
+let w, bot, prev, entering = true, pick = null, playing = false, third = true, locked = false, bank = 0;
 const snap = (p) => ({ eye: eye(p.s), up: p.s.up, fwd: p.s.fwd, pitch: p.s.pitch });
 const me = () => w.players[ME];
 const them = () => (net ? 'Your friend' : 'The bot');

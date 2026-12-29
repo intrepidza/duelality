@@ -175,7 +175,7 @@ export function createView(canvas, w0) {
   /** Turn a gun's barrels or drum. The machine gun runs down after firing; the grenade drum clicks round once a shot. */
   function turnGun(g, id) { if (g.userData.spin) g.userData.spin.rotation.z = spins[id]?.angle ?? 0; }
   function runSpins(dt) { for (const s of spins) if (s) { const k = 1 - Math.exp(-dt * s.pace), by = s.left * k; s.angle += by; s.left -= by; } }
-  let kick = 0, sway = 0, raise = 0, inHand = '', zoomed = 1, distance = 4.5, muzzle = [0, 0, 0];
+  let kick = 0, sway = 0, raise = 0, inHand = '', zoomed = 1, distance = 3, muzzle = [0, 0, 0];
 
   const burning = {}; // seconds each player's jump-jets have left to burn
   const JET = 0.34;
@@ -211,7 +211,7 @@ export function createView(canvas, w0) {
   }
 
   /** poses[i] is player i blended between ticks. behind: metres from the eye to the third-person camera. Returns where the crosshair belongs, in pixels from centre. */
-  function render(w, poses, time, dt, { me = 0, alpha = 1, third = false, fov = 90, zoom = false, behind = 4.5 } = {}) {
+  function render(w, poses, time, dt, { me = 0, alpha = 1, third = false, fov = 90, zoom = false, behind = 3 } = {}) {
     const cw = canvas.clientWidth, ch = canvas.clientHeight, size = renderer.getSize(new THREE.Vector2());
     if (size.x !== cw || size.y !== ch) renderer.setSize(cw, ch, false);
     zoomed += ((zoom ? ZOOM : 1) - zoomed) * Math.min(1, dt * 18);
