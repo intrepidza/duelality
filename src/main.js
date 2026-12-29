@@ -418,6 +418,7 @@ function react(e) {
     else say(e.who === e.by ? (mine ? 'You blew yourself up' : `${them()} went up in smoke`) : mine ? `${them()} fragged you` : `${e.head ? 'Headshot! ' : ''}You fragged ${them(false)}`);
   } else if (e.type === 'spawn') { if (mine) pick = null; sound.play('spawn', at, ear); }
   else if (e.type === 'portal' || e.type === 'travel') { if (mine) warp = 1; sound.play('portal', at, ear); }
+  else if (e.type === 'land') sound.play('land', at, ear, mine ? 0.44 : 1, 0.8); // deeper than its recording, so it is heavier than a step
   else { if (mine && e.type === 'double') burn = 1; sound.play(e.type, at, ear); }
 }
 
