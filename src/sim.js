@@ -116,8 +116,16 @@ function touchedGate(s, gates) {
 /** How directions turn between a pair of portals. fwd settles it when they face exactly opposite ways. */
 export function gateTurn(from, to, fwd) {
   const a = normal(from), b = normal(to), c = Math.max(-1, Math.min(1, dot(a, b)));
-  const axis = c < -0.999 ? norm(flat(fwd, a)) : norm(cross(a, b));
+  let level = flat(fwd, a);
+  if (len(level) < 0.01) level = cross(a, Math.abs(a[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0]);
+  const axis = norm(c < -0.999 ? level : cross(a, b));
   return (v) => (c > 0.9999 ? v : rot(v, axis, Math.acos(c)));
+}
+
+/** As gateTurn, but for looks and shots: what goes into one surface comes up out of the other, as if through a window. */
+export function gateWindow(from, to, fwd) {
+  const turn = gateTurn(from, to, fwd), n = normal(from);
+  return (v) => turn(add(v, n, -2 * dot(v, n)));
 }
 
 /** Go in at one portal and out of its partner, the shortest turn round from one surface to the other. Falling in throws you out as fast. */

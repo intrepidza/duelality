@@ -4,7 +4,7 @@
 // sets w.me, which makes it a guess: it moves and pushes that one player, but never decides damage or pickups.
 import { add, mul, dot, len, cross, norm, flat } from './vec.js';
 import { field, normal, project, raycast, surfacePoint, atPortal, portalExit, padPoint, portalPoint, PADS, PAD_RADIUS, BOOSTS, PORTALS, PORTAL_RADIUS, PICKUPS, SPAWNS } from './arena.js';
-import { spawn, step, look, eye, feet, viewDir, knock, DEFAULTS, CENTRE, GATE_RADIUS } from './sim.js';
+import { spawn, step, look, eye, feet, viewDir, knock, DEFAULTS, CENTRE, GATE_RADIUS, gateWindow } from './sim.js';
 
 // refire in seconds, spread in radians, damage per bullet or pellet
 export const WEAPONS = {
@@ -13,8 +13,9 @@ export const WEAPONS = {
   sniper: { name: 'Sniper rifle', damage: 70, head: 2, refire: 1.4, spread: 0, start: 0, pickup: 8, max: 20 },
   grenade: { name: 'Grenade launcher', damage: 100, refire: 0.8, speed: 21, lob: 3, fuse: 2.5, splash: 4.5, start: 0, pickup: 8, max: 20 },
   shotgun: { name: 'Shotgun', damage: 8, pellets: 10, refire: 0.9, spread: 0.075, start: 0, pickup: 10, max: 30 },
-  // Four balls, each bigger than the last. In flight each grows without limit, by its starting size again every
-  // `growth` metres and ever faster, or it would look the same size to whoever fired it. Damage stays the same. Then `recharge` seconds before the first again. damage and splash are the biggest ball's.
+  // Four balls, each bigger than the last, then `recharge` seconds before the first again. damage and splash are the
+  // biggest ball's. In flight each grows without limit, by its starting size again every `growth` metres and ever
+  // faster, or it would look the same size to whoever fired it. Its damage stays the same.
   plasma: {
     name: 'Plasma gun', damage: 50, refire: 0.28, speed: 32, splash: 2.75, growth: 5, recharge: 2, start: 0, pickup: 20, max: 60,
     balls: [{ radius: 0.13, damage: 14, splash: 0.9 }, { radius: 0.2, damage: 22, splash: 1.4 }, { radius: 0.3, damage: 34, splash: 2 }, { radius: 0.44, damage: 50, splash: 2.75 }],
@@ -107,12 +108,33 @@ export function trace(w, from, dir, ignore, seen = {}, grow = 0) {
   }
   return best;
 }
-/** A bullet's whole flight: like trace, but a portal carries it on once. `via` is then where it went in and came out. */
+/**
+ * Where a shot that meets a surface at `at` goes on: through its owner's own pair of portals, or a wall portal, or null.
+ * Gives the new place, `gap` clear of the surface, and `turn` for directions. face settles the turn, as in gateTurn.
+ */
+function passage(w, owner, at, face, reach = 0.1, gap = 0.05) {
+  const gates = w.players[owner]?.gates;
+  if (gates?.[0] && gates[1] && field(at) < reach) {
+    const i = gates.findIndex((g) => { const n = normal(g), d = add(at, g, -1); return Math.abs(dot(d, n)) < reach + 0.6 && len(flat(d, n)) < GATE_RADIUS; });
+    if (i >= 0) {
+      const map = gateWindow(gates[i], gates[1 - i], face), spot = project(add(gates[1 - i], map(add(at, gates[i], -1))), 8), n = normal(spot);
+      // Always at least a little out of the surface, which may curve up in front of it.
+      const turn = (v) => { const u = map(v), low = 0.05 * len(v) - dot(u, n); return low > 0 ? mul(norm(add(u, n, low)), len(v)) : u; };
+      return { pos: add(spot, n, gap), turn, gate: true };
+    }
+  }
+  return atPortal(at, reach) ? { pos: portalExit(at, gap), turn: (v) => v } : null;
+}
+/** A bullet's whole flight: like trace, but portals carry it on. `via` then lists each place it went in and came out. */
 function shootRay(w, from, dir, shooter, seen) {
-  const first = trace(w, from, dir, shooter, seen), end = add(from, dir, first.t);
-  if (first.player || !atPortal(end)) return { ...first, to: end };
-  const out = portalExit(end), second = trace(w, out, dir, shooter, seen);
-  return { ...second, to: add(out, dir, second.t), via: [end, out] };
+  const via = [];
+  for (let face = shooter.s.fwd; ; ) {
+    const hit = trace(w, from, dir, shooter, seen), to = add(from, dir, hit.t);
+    const on = !hit.player && via.length < 2 * MAX_WARPS && passage(w, shooter.id, to, face);
+    if (!on) return { ...hit, to, dir, via: via.length ? via : undefined };
+    via.push(to, on.pos);
+    from = on.pos; dir = on.turn(dir); face = on.turn(face);
+  }
 }
 export function canSee(a, b) {
   const d = add(b, a, -1), l = len(d);
@@ -138,7 +160,7 @@ function fire(w, p, seen) {
   p.shots++;
   p.cool = gun.refire;
   if (gun.speed) {
-    const shot = { id: p.shots * 2 + p.id, owner: p.id, pos: add(from, dir, 0.5), vel: mul(dir, gun.speed) };
+    const shot = { id: p.shots * 2 + p.id, owner: p.id, pos: add(from, dir, 0.5), vel: mul(dir, gun.speed), face: p.s.fwd };
     if (gun.fuse) w.grenades.push({ ...shot, vel: add(shot.vel, p.s.up, gun.lob), up: p.s.up, fuse: gun.fuse });
     else if (gun.balls) { shot.ball = ++p.balls; shot.flown = 0; p.rest = gun.recharge; w.rockets.push(shot); }
     else w.rockets.push(shot);
@@ -150,14 +172,14 @@ function fire(w, p, seen) {
   for (let i = 0; i < (gun.pellets ?? 1); i++) {
     const a = scatter(p, 2 * i + 1) * Math.PI * 2, r = Math.sqrt(scatter(p, 2 * i + 2)) * gun.spread;
     const way = gun.spread ? norm(add(add(dir, side, Math.cos(a) * r), top, Math.sin(a) * r)) : dir;
-    const hit = shootRay(w, from, way, p, seen), sum = hits.get(hit.player) ?? { amount: 0, head: false };
+    const hit = shootRay(w, from, way, p, seen), sum = hits.get(hit.player) ?? { amount: 0, head: false, way: hit.dir };
     paths.push({ to: hit.to, hit: hit.player?.id ?? null, via: hit.via });
     if (!hit.player) continue;
     const head = hit.head && !!gun.head;
-    hits.set(hit.player, { amount: sum.amount + gun.damage * (head ? gun.head : 1), head: sum.head || head });
+    hits.set(hit.player, { amount: sum.amount + gun.damage * (head ? gun.head : 1), head: sum.head || head, way: sum.way });
   }
   w.events.push({ type: 'shot', who: p.id, weapon: p.weapon, from, paths });
-  for (const [target, { amount, head }] of hits) hurt(w, target, p, amount, mul(dir, (head ? amount / gun.head : amount) * PUSH), head);
+  for (const [target, { amount, head, way }] of hits) hurt(w, target, p, amount, mul(way, (head ? amount / gun.head : amount) * PUSH), head);
 }
 
 function explode(w, shot, kind, direct) {
@@ -178,12 +200,16 @@ function explode(w, shot, kind, direct) {
 /** Who a rocket or grenade can hit. A guess leaves hits on the other player to the host. */
 const targets = (w, shot) => w.players.filter((p) => p.id !== shot.owner && !p.dead && (!guessing(w) || p.id === w.me));
 
-/** Send a rocket, ball or grenade out of the other portal, keeping its velocity. */
-function warp(w, shot, gap) {
-  const from = shot.pos;
-  shot.pos = portalExit(from, gap);
+/** Send a rocket, ball or grenade out of the other portal, just as fast, if it is at one. */
+function warp(w, shot, reach, gap) {
+  const from = shot.pos, on = !(shot.warps >= MAX_WARPS) && passage(w, shot.owner, from, shot.face, reach, gap);
+  if (!on) return null;
+  shot.pos = on.pos;
+  shot.vel = on.turn(shot.vel);
+  shot.face = on.turn(shot.face);
   shot.warps = (shot.warps ?? 0) + 1;
   w.events.push({ type: 'warp', owner: shot.owner, from, pos: shot.pos });
+  return on;
 }
 
 /**
@@ -202,7 +228,7 @@ function moveRocket(w, r, dt) {
   }
   r.pos = add(r.pos, dir, Math.max(0, Math.min(hit.t, dist)));
   if (hit.t > dist) return true;
-  if (!hit.player && !(r.warps >= MAX_WARPS) && atPortal(r.pos, grow + 0.1)) { warp(w, r, grow + 0.05); return true; }
+  if (!hit.player && warp(w, r, grow + 0.1, grow + 0.05)) return true;
   explode(w, r, r.ball ? 'plasma' : 'rocket', hit.player);
   return false;
 }
@@ -221,9 +247,9 @@ function moveGrenade(w, g, dt) {
   const depth = GRENADE_RADIUS - field(g.pos);
   if (depth > 0) {
     const wall = normal(g.pos), into = dot(g.vel, wall);
-    if (into < -1.5 && !(g.warps >= MAX_WARPS) && atPortal(g.pos)) {
-      warp(w, g, GRENADE_RADIUS + 0.05);
-      if (dot(g.up, wall) > 0.5) g.up = normal(g.pos);
+    const on = into < -1.5 && warp(w, g, GRENADE_RADIUS, GRENADE_RADIUS + 0.05);
+    if (on) {
+      if (on.gate || dot(g.up, wall) > 0.5) g.up = normal(g.pos);
       return true;
     }
     g.pos = add(g.pos, wall, depth);

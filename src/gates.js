@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { project, normal } from './arena.js';
 import { add, cross, norm, dot } from './vec.js';
-import { GATE_RADIUS, gateTurn } from './sim.js';
+import { GATE_RADIUS, gateWindow } from './sim.js';
 import { merge } from './mesh.js';
 
 const MINE = ['#2fe6b0', '#ff8a1f'], THEIRS = ['#a06bff', '#a06bff'];
@@ -182,6 +182,8 @@ export function createGates(scene, time) {
       all.forEach((pair, id) => pair.forEach((g, i) => { const gates = players[id]?.gates; g.update(gates?.[i], gates?.[0] && gates[1], gateColour(id === me, i), dt); }));
     },
     ripple(id) { for (const g of all[id]) g.ripple(); },
+    /** Which of this player's portals is at p, or -1. */
+    at: (id, p) => (all[id] ?? []).findIndex((g) => g.pos && Math.hypot(...add(g.pos, p, -1)) < GATE_RADIUS + 0.6),
     /** Run fn with the live views switched off, for pictures taken from anywhere but the player's own camera. */
     plain(fn) { const was = all.flat().map((g) => g.clear.value); for (const g of all.flat()) g.clear.value = 0; fn(); all.flat().forEach((g, i) => (g.clear.value = was[i])); },
     /**
@@ -206,9 +208,9 @@ export function createGates(scene, time) {
         if (i !== live || range[i] === Infinity) { g.clarity(0, 1); return; }
         if (g.clarity(want, dt) < 0.02) return;
         // Going in at one and out of the other swaps "into the surface" for "out of the surface" and otherwise turns you
-        // as throughGate does. That is a mirror image, so draw it flipped with an ordinary camera and flip it back.
-        const from = g.pos, to = pair[1 - i].pos, turn = gateTurn(from, to, fwd), n = normal(from);
-        const map = (v) => turn(add(v, n, -2 * dot(v, n))), [x, y, z] = [[1, 0, 0], [0, 1, 0], [0, 0, 1]].map(map);
+        // as gateTurn does. Shots fly the same way, so you hit what you see. That is a mirror image, so draw it flipped with an ordinary camera and flip it back.
+        const from = g.pos, to = pair[1 - i].pos, map = gateWindow(from, to, fwd);
+        const [x, y, z] = [[1, 0, 0], [0, 1, 0], [0, 0, 1]].map(map);
         const move = new THREE.Matrix4().makeBasis(V(x), V(y), V(z)).setPosition(V(add(to, map(from), -1)));
         view.multiplyMatrices(move, camera.matrixWorld).multiply(flip);
         view.decompose(through.position, through.quaternion, through.scale);

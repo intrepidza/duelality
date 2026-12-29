@@ -22,11 +22,14 @@ const SLIDERS = [
   ['padSpeed', 'Pad speed', 12, 60, 1, ' m/s'], ['sens', 'Look sensitivity', 0.2, 4, 0.1, ''], ['fov', 'Field of view', 60, 100, 1, '°'], ['behind', 'Third-person distance', 1.5, 10, 0.5, ' m'],
   ['size', 'Character size', 1, 2, 0.1, '×'],
 ];
-const BASE = { ...DEFAULTS, sens: 1, fov: 75, behind: 4.5, bot: 'normal' };
+const BASE = { ...DEFAULTS, sens: 1, fov: 90, behind: 4.5, bot: 'normal' };
 const tune = { ...BASE };
 try {
   const saved = JSON.parse(localStorage.getItem('duality-tuning') || '{}');
-  if ('accel' in saved && saved.speed === 10) delete saved.speed; // older saves kept every value, even the old default speed
+  if ('accel' in saved) { // older saves kept every value, even the old defaults
+    if (saved.speed === 10) delete saved.speed;
+    if (saved.fov === 75) delete saved.fov;
+  }
   Object.assign(tune, saved);
 } catch {}
 /** Only what differs from the defaults is kept, so new defaults reach everyone. */

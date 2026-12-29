@@ -101,8 +101,15 @@ export function createView(canvas, w0) {
   const clock = { value: 0 }, portals = PORTALS.map((_, i) => createPortal(i, clock));
   for (const p of portals) scene.add(p.group);
   const gates = createGates(scene, clock);
-  /** Set off a wave on the portal nearest p. */
+  /** Set off a wave on the wall portal nearest p. */
   const ripple = (p) => portals[p[0] > 0 ? 0 : 1].ripple(p);
+  /** A player's shot goes through a portal at p, theirs or a wall one. Returns its colour. */
+  function pass(id, p, me) {
+    const i = gates.at(id, p);
+    if (i < 0) { ripple(p); return '#a9dcff'; }
+    gates.ripple(id);
+    return gateColour(id === me, i);
+  }
   const reflections = arenaReflections(renderer), gun = gunsmith(reflections), fighters = new Map();
   const pickups = w0.pickups.map((item) => pickupMesh(item, gun));
   for (const p of pickups) scene.add(p.group);
@@ -203,7 +210,7 @@ export function createView(canvas, w0) {
   }
 
   /** poses[i] is player i blended between ticks. behind: metres from the eye to the third-person camera. Returns where the crosshair belongs, in pixels from centre. */
-  function render(w, poses, time, dt, { me = 0, alpha = 1, third = false, fov = 75, zoom = false, behind = 4.5 } = {}) {
+  function render(w, poses, time, dt, { me = 0, alpha = 1, third = false, fov = 90, zoom = false, behind = 4.5 } = {}) {
     const cw = canvas.clientWidth, ch = canvas.clientHeight, size = renderer.getSize(new THREE.Vector2());
     if (size.x !== cw || size.y !== ch) renderer.setSize(cw, ch, false);
     zoomed += ((zoom ? 0.28 : 1) - zoomed) * Math.min(1, dt * 18);
@@ -333,12 +340,12 @@ export function createView(canvas, w0) {
       if (!own || zoomed > 0.8) fx.flash(m, tint, own ? 0.045 : 0.16);
       const many = event.paths?.length > 1;
       for (const { to, hit, via } of event.paths ?? []) {
-        for (const [a, b] of via ? [[m, via[0]], [via[1], to]] : [[m, to]]) {
+        for (const [a, b] of legs(m, via, to)) {
           if (event.weapon === 'sniper') fx.beam(a, b, '#cdb0ff', 0.05, 0.7);
           else if (event.weapon === 'gate') fx.beam(a, b, tint, 0.04, 0.25);
           else fx.beam(a, b, '#fff0b0', many ? 0.01 : 0.014, many ? 0.1 : 0.07);
         }
-        if (via) for (const p of via) ripple(p);
+        if (via) for (const p of via) fx.sparks(p, pass(event.who, p, me), many ? 1 : 3, 3, 0.05);
         if (event.weapon === 'gate') { fx.sparks(add(to, normal(to), 0.1), tint, event.ok ? 20 : 8, 4, 0.08); if (event.ok) fx.burst(add(to, normal(to), 0.2), tint, 1.4); }
         else if (hit === null) fx.sparks(add(to, normal(to), 0.05), '#fff0c8', event.weapon === 'sniper' ? 12 : many ? 2 : 4);
         else fx.sparks(to, team(hit).paint, many ? 2 : 6, 3);
@@ -351,12 +358,19 @@ export function createView(canvas, w0) {
       for (let i = 0; i < 10; i++) fx.thrust(add(at, cross(s.fwd, s.up), (i % 2 ? 0.15 : -0.15) * s.size), mul(s.up, -1));
       fx.sparks(at, '#ffb347', 8, 4, 0.05);
     }
-    if (event.type === 'warp') for (const p of [event.from, event.pos]) { ripple(p); fx.sparks(p, '#a9dcff', 10, 4, 0.08); }
+    if (event.type === 'warp') for (const p of [event.from, event.pos]) fx.sparks(p, pass(event.owner, p, me), 10, 4, 0.08);
     if (event.type === 'portal') PORTALS.forEach((_, i) => { ripple(portalPoint(i)); const q = portalPoint(i); fx.sparks(add(q, normal(q), 0.6), '#a9dcff', 22, 6, 0.1); fx.burst(add(q, normal(q), 0.4), PORTAL, 2.4); });
     if (event.type === 'travel') { gates.ripple(event.who); w.players[event.who].gates.forEach((g, i) => { if (g) fx.sparks(add(g, normal(g), 0.4), gateColour(event.who === me, i), 16, 5, 0.09); }); }
     if (event.type === 'kill') { fx.sparks(event.pos, team(event.who).paint, 40, 7, 0.2); fx.sparks(event.pos, team(event.who).glow, 14, 6, 0.12); }
   }
   return { render, show, setLook, setBright };
+}
+
+/** The straight parts of a shot's path, between the portals it went through. */
+function legs(from, via = [], to) {
+  const ends = [from, ...via, to], out = [];
+  for (let i = 0; i < ends.length; i += 2) out.push([ends[i], ends[i + 1]]);
+  return out;
 }
 
 /** Blend two simulation snapshots for display. */

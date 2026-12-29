@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createGame, stepGame } from '../src/game.js';
+import { createGame, stepGame, WEAPONS } from '../src/game.js';
 import { createHost, createGuest } from '../src/duel.js';
 import { field, normal, project, padPoint, PADS } from '../src/arena.js';
-import { spawn, eye, TICK, DEFAULTS, GATE_RADIUS } from '../src/sim.js';
+import { spawn, eye, viewDir, TICK, DEFAULTS, GATE_RADIUS, gateWindow } from '../src/sim.js';
 import { add, len, dot, norm, flat, cross } from '../src/vec.js';
 
 const idle = { forward: 0, right: 0, jump: false, fire: false }, run = { ...idle, forward: 1 };
@@ -57,17 +57,49 @@ test('falling in throws you out as fast, and standing on a portal does not send 
   assert.equal(go(w, idle, 250).filter((e) => e.type === 'travel').length, 1);
 });
 
-test('only the player who placed them can use them, both must be placed, and shots do not go through', () => {
+test('only the player who placed them can use them, both must be placed, and nobody else’s shots go through', () => {
   const w = solo(), [a, b] = w.players;
   b.gates = [at('floor'), at('north')];
   a.s = { ...spawn(), pos: at('floor'), up: [0, 1, 0], fwd: [0, 0, -1] };
   assert.equal(go(w, idle, 100).filter((e) => e.type === 'travel').length, 0);
   a.gates = [at('floor'), null];
   assert.equal(go(w, idle, 100).filter((e) => e.type === 'travel').length, 0);
-  a.gates = [at('floor'), at('north')]; a.s = { ...spawn([10, 14, -1]) };
+  a.gates = [null, null]; a.s = { ...spawn([10, 14, -1]) };
   face(a.s, at('floor'));
   const [shot] = go(w, { ...idle, fire: true }, 1).filter((e) => e.type === 'shot');
   assert.equal(shot.paths[0].via, undefined);
+});
+
+test('every kind of shot goes in at one of your portals and out of the other, the way the view through it shows', () => {
+  for (const from of Object.keys(SPOTS)) for (const to of Object.keys(SPOTS)) for (const k of Object.keys(WEAPONS)) {
+    if (from === to || k === 'gate') continue;
+    const w = solo(), [a] = w.players, g = at(from), n = normal(g), side = norm(cross(n, Math.abs(n[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0]));
+    a.gates = [g, at(to)]; a.owned[k] = true; a.ammo[k] = 9; a.weapon = k;
+    const start = project(add(g, side, 2), 6), up = normal(start), name = `${k}, ${from} to ${to}`;
+    a.s = { ...spawn(), pos: start, up, fwd: norm(flat(add(g, start, -1), up)) };
+    face(a.s, g);
+    const aim = viewDir(a.s), want = gateWindow(g, a.gates[1], a.s.fwd)(aim), [shot] = go(w, { ...idle, fire: true }, 1).filter((e) => e.type === 'shot');
+    assert.ok(dot(want, normal(a.gates[1])) > 0.2, name);
+    if (k === 'grenade') w.grenades[0].vel = aim.map((v) => v * WEAPONS[k].speed); // thrown flat, not lobbed over it
+    let out, pos;
+    if (shot.paths) { const { via, to } = shot.paths[0]; assert.ok(via, name); pos = via[1]; out = norm(add(to, pos, -1)); assert.ok(len(add(to, pos, -1)) > 0.5, name); }
+    else for (let i = 0; i < 60 && !pos; i++) if (go(w, idle, 1).some((e) => e.type === 'warp')) { const [r] = [...w.rockets, ...w.grenades]; pos = r.pos; out = norm(r.vel); assert.ok(Math.abs(len(r.vel) - WEAPONS[k].speed) < 6, name); }
+    assert.ok(pos, name); assert.ok(field(pos) > 0, name);
+    assert.ok(len(add(pos, a.gates[1], -1)) < GATE_RADIUS + 0.6, name);
+    if (k !== 'grenade') assert.ok(dot(out, want) > 0.98, `${name} ${dot(out, want)}`);
+    go(w, idle, 5); for (const r of [...w.rockets, ...w.grenades]) assert.ok(field(r.pos) > 0, name);
+  }
+});
+
+test('a shot down a floor portal hits whoever stands before the other one, and pushes them away from it', () => {
+  const w = solo(), [a, b] = w.players, out = at('north'), n = normal(out);
+  a.gates = [at('floor'), out];
+  a.s = { ...spawn(), pos: at('floor'), up: [0, 1, 0], fwd: [0, 0, -1], pitch: -Math.PI / 2 + 0.01, mode: 'air', gate: 0 };
+  a.s.pos = add(a.s.pos, [0, 2, 0]);
+  b.dead = 0; b.s = { ...spawn(), pos: add(add(out, n, 5), [0, -1, 0]), up: [0, 1, 0], fwd: [1, 0, 0], mode: 'air', vel: [0, 0, 0] };
+  a.owned.sniper = true; a.ammo.sniper = 5; a.weapon = 'sniper';
+  const hit = go(w, { ...idle, fire: true }, 1).find((e) => e.type === 'hurt');
+  assert.equal(hit?.who, 1); assert.ok(dot(b.s.vel, n) > 3);
 });
 
 test('online, a guest places and travels at once, and the host agrees', () => {
