@@ -14,7 +14,8 @@ body{margin:0;overflow:hidden;background:var(--floor);color:var(--ink);font:500 
 #view{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;outline:0}
 #menu{position:fixed;inset:0 auto 0 0;width:min(400px,100%);padding:28px;overflow-y:auto;background:var(--cream);display:flex;flex-direction:column;gap:18px}
 .playing #menu{display:none}
-h1{margin:0;font-size:52px;font-weight:800;line-height:1;color:var(--floor)}
+h1{margin:-28px -28px 0;flex:none;overflow:hidden;background:#07080f}
+h1 img{display:block;width:108%;height:auto;margin:-7px -4%}
 p{margin:0}
 dl{margin:0;display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 16px}
 dt{font-weight:800}dd{margin:0}
@@ -150,7 +151,7 @@ small{font-size:15px}
 <div id="hint" role="status"></div>
 <div id="pads"><button id="fire">Fire</button><button id="jump">Jump</button><button id="pause">Pause</button><button id="ready" hidden>Ready</button></div>
 <main id="menu">
-  <h1>Duelality</h1>
+  <h1><img src="assets/logo.svg" alt="Duelality" width="1516" height="380"></h1>
   <p>Hunt the bot, or a friend, across floor, walls and roof. You run 20% faster on walls, yellow pads throw you to the opposite side, green pads throw you forward, and the blue portals link the two far ends, for you and your shots. Everyone also carries a portal gun: place two portals on any surface and only you can travel between them. To rocket jump, look down, jump and fire a rocket at your feet. It costs some health, and carries you across to the opposite side. Guns and health lie on the red floor and blue roof.</p>
   <label for="name" id="who">Your name<input id="name" type="text" maxlength="20" autocomplete="nickname" spellcheck="false" placeholder="Shown to your friend and on the scores"></label>
   <button id="start" disabled>Building arena…</button>
