@@ -40,9 +40,9 @@ const BLAST_SHOVE = 6, BLAST_LIFT = 5;
 const JUMP_PUSH = 0.2, JUMP_LIFT = 0.25, JUMP_COST = 0.3, JUMP_RISE = 20, STANDING_RISE = 16;
 const MAX_WARPS = 6; // so nothing can loop between the portals for ever
 export const DROP_STAY = 20; // seconds a dropped gun waits to be picked up
-// A rocket that has flown tune.split metres becomes this many missiles, one straight on and the rest in a ring opening
-// `spread` radians around it. A missile only hurts a player it hits. Its number is its rocket's plus a multiple of `ids`.
-export const CLUSTER = { missiles: 5, spread: 0.09, share: 0.2, ids: 1e6 };
+// A rocket that has flown tune.split metres becomes ten missiles: one straight on, and rings of [how many, how
+// many radians wide] opening around it. A missile only hurts a player it hits. Its number is its rocket's plus a multiple of `ids`.
+export const CLUSTER = { rings: [[1, 0], [3, 0.055], [6, 0.12]], share: 0.2, ids: 1e6 };
 export const isMissile = (shot) => !shot.ball && shot.id >= CLUSTER.ids;
 const GRENADE_GRAVITY = 22, GRENADE_BOUNCE = 0.5, GRENADE_GRIP = 0.82, GRENADE_RADIUS = 0.12;
 const BODY = { low: 0.4, high: 1.25, radius: 0.42 }, HEAD = { height: 1.62, radius: 0.28 };
@@ -288,11 +288,12 @@ function moveRocket(w, r, dt) {
 function split(w, r, far = DEFAULTS.split) {
   if (r.ball || isMissile(r) || r.flown < far) return [r];
   w.events.push({ type: 'split', owner: r.owner, id: r.id, pos: r.pos });
-  const dir = norm(r.vel), speed = len(r.vel), side = norm(cross(dir, Math.abs(dir[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0])), top = cross(side, dir), ring = CLUSTER.missiles - 1;
-  return Array.from({ length: CLUSTER.missiles }, (_, i) => {
-    const a = (i / ring) * Math.PI * 2 + r.id, k = i ? CLUSTER.spread : 0; // turned by the rocket's number, so both computers agree
-    return { ...r, id: r.id + CLUSTER.ids * (i + 1), vel: mul(norm(add(add(dir, side, Math.cos(a) * k), top, Math.sin(a) * k)), speed) };
-  });
+  const dir = norm(r.vel), speed = len(r.vel), side = norm(cross(dir, Math.abs(dir[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0])), top = cross(side, dir);
+  let number = 0;
+  return CLUSTER.rings.flatMap(([n, k]) => Array.from({ length: n }, (_, i) => {
+    const a = (i / n) * Math.PI * 2 + r.id; // turned by the rocket's number, so both computers agree
+    return { ...r, id: r.id + CLUSTER.ids * ++number, vel: mul(norm(add(add(dir, side, Math.cos(a) * k), top, Math.sin(a) * k)), speed) };
+  }));
 }
 
 /** Grenades fall toward the surface they last touched, bounce, and go off on an enemy or when the fuse ends. */

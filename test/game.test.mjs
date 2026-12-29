@@ -331,16 +331,16 @@ const lob = (split, extra = {}) => { // a rocket down the length of the arena
   for (let i = 0; i < 3 / TICK && w.rockets.length; i++) { for (const e of stepGame(w, [idle, idle], TICK, { ...DEFAULTS, split })) { seen.push(e); if (e.type === 'split') at = len(add(e.pos, from, -1)); } most = Math.max(most, w.rockets.length); }
   return { w, seen, at, most };
 };
-test('a rocket splits into five missiles once it has flown the set distance, and only once', () => {
+test('a rocket splits into ten missiles once it has flown the set distance, and only once', () => {
   for (const far of [10, 20, 30]) {
     const { seen, at, most } = lob(far);
-    assert.ok(Math.abs(at - far) < 1, `${far}: ${at}`); assert.equal(most, 5);
-    assert.equal(seen.filter((e) => e.type === 'split').length, 1); assert.equal(seen.filter((e) => e.type === 'explode' && isMissile(e)).length, 5);
+    assert.ok(Math.abs(at - far) < 1, `${far}: ${at}`); assert.equal(most, 10);
+    assert.equal(seen.filter((e) => e.type === 'split').length, 1); assert.equal(seen.filter((e) => e.type === 'explode' && isMissile(e)).length, 10);
     assert.equal(seen.filter((e) => e.type === 'explode' && !isMissile(e)).length, 0);
   }
   assert.equal(lob(70).seen.filter((e) => e.type === 'split').length, 0);
 });
-test('each missile does 20 to a player it hits, nothing to one it lands beside, and all five do what one rocket does', () => {
+test('each missile does 20 to a player it hits, nothing to one it lands beside, and five hits do what one rocket does', () => {
   const missile = (aside, k = 1) => {
     const w = duel(), [a, b] = w.players, to = add(add(b.s.pos, b.s.up, 1.3), [aside, 0, 0]), dir = [0, 0, Math.sign(b.s.pos[2] - a.s.pos[2])];
     for (let i = 0; i < k; i++) w.rockets.push({ id: CLUSTER.ids * (i + 1) + 2, owner: 0, pos: add(to, dir, -3), vel: dir.map((v) => v * 28), flown: 30, face: a.s.fwd });
