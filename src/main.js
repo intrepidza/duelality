@@ -85,7 +85,7 @@ const view = createView(canvas, w);
 
 // How the arena looks. Yours alone: a friend online picks their own.
 $('looks').innerHTML = Object.entries(LOOKS).map(([k, l]) => `<label for="l-${k}"><input type="radio" name="look" id="l-${k}" value="${k}"><i style="background:linear-gradient(90deg,${l.floor} 33%,${l.wall} 33% 67%,${l.roof} 67%)"></i>${l.name}</label>`).join('');
-function setLook(k) { if (!Object.hasOwn(LOOKS, k)) k = 'stripes'; $('l-' + k).checked = true; view.setLook(k); }
+function setLook(k) { if (!Object.hasOwn(LOOKS, k)) k = 'stripes'; $('l-' + k).checked = true; view.setLook(k); LOOKS[k].dial.forEach((c, i) => $(i ? 'dial-roof' : 'dial-floor').setAttribute('stroke', c)); }
 let savedLook = 'stripes';
 try { savedLook = localStorage.getItem('duality-look') ?? savedLook; } catch {}
 setLook(savedLook);

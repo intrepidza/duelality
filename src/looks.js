@@ -2,21 +2,29 @@
 // D is metres along the surface from the seam at mid-height; past FLAT you are on the level floor or roof.
 import * as THREE from 'three';
 
-// floor, wall, roof: the three surface colours. fog, lamp, amb, lit: how the air and lamps look.
-// rival: how much an opponent's colours shine by themselves, so they stand out from a dark arena.
-export const LOOKS = {
-  stripes: {
-    name: 'Sunset stripes', rival: 0, floor: '#d9452b', wall: '#f7dfae', roof: '#14727f', fog: '#4a2b2c', lamp: '#fff1d0', amb: 0.46, lit: 0.8,
-    glsl: `
+// Flat colours that step up the curves.
+const STRIPES = `
       float up = (FLAT - D) / 1.9, i = clamp(floor(up), -1.0, 4.0), t = smoothstep(0.0, max(fwidth(up) * 1.5, 0.012), up - i);
       float s = clamp(i + t, 0.0, 4.0) / 4.0;
       paint = mix(tone, wallC, s);
       // Keep the steps in between rich instead of muddy.
       paint = max(vec3(0.0), mix(vec3(dot(paint, vec3(0.3, 0.6, 0.1))), paint, 1.0 + 2.6 * s * (1.0 - s))) * (1.0 + 0.8 * s * (1.0 - s));
-      glow = vec3(1.0, 0.93, 0.75) * band(P.y, 0.0, 0.14); gloss = 0.22;`,
+      glow = vec3(1.0, 0.93, 0.75) * band(P.y, 0.0, 0.14); gloss = 0.22;`;
+
+// floor, wall, roof: the three surface colours. fog, lamp, amb, lit: how the air and lamps look.
+// rival: how much an opponent's colours shine by themselves, so they stand out from a dark arena.
+// dial: the floor and roof on the on-screen dial.
+export const LOOKS = {
+  stripes: {
+    name: 'Sunset stripes', dial: ['#ff7a52', '#3fc0c8'], rival: 0, floor: '#d9452b', wall: '#f7dfae', roof: '#14727f', fog: '#4a2b2c', lamp: '#fff1d0', amb: 0.46, lit: 0.8,
+    glsl: STRIPES,
+  },
+  meadow: {
+    name: 'Meadow stripes', dial: ['#5fce61', '#7d9dff'], rival: 0, floor: '#3a9a3c', wall: '#f7dfae', roof: '#2a4fb8', fog: '#4a2b2c', lamp: '#fff1d0', amb: 0.46, lit: 0.8,
+    glsl: STRIPES,
   },
   night: {
-    name: 'Night grid', rival: 0.5, floor: '#ff4326', wall: '#c9d2ff', roof: '#12c4f5', fog: '#07080f', lamp: '#dfe6ff', amb: 0.5, lit: 0.7,
+    name: 'Night grid', dial: ['#ff7a52', '#3fc0c8'], rival: 0.5, floor: '#ff4326', wall: '#c9d2ff', roof: '#12c4f5', fog: '#07080f', lamp: '#dfe6ff', amb: 0.5, lit: 0.7,
     glsl: `
       float k = smoothstep(0.35, 0.92, D / FLAT);
       vec3 hue = mix(wallC, tone, k);

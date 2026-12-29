@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Duelality</title>
-<meta name="claude:search" content="Duelality, a first-person 3D arena shooter (FPS, deathmatch) in the style of Quake 3 with shifting gravity. Fight a bot, or a friend by invite link, with a machine gun, rocket launcher, grenade launcher, sniper rifle, shotgun, plasma gun and portal gun, run up curved walls onto the roof, use jump pads to flip between floor and roof, and take blue portals between the far ends. Red floor, blue roof, cream walls, or a dark neon grid look from the menu. Includes bot skill and movement sliders.">
+<meta name="claude:search" content="Duelality, a first-person 3D arena shooter (FPS, deathmatch) in the style of Quake 3 with shifting gravity. Fight a bot, or a friend by invite link, with a machine gun, rocket launcher, grenade launcher, sniper rifle, shotgun, plasma gun and portal gun, run up curved walls onto the roof, use jump pads to flip between floor and roof, and take blue portals between the far ends. Red floor, blue roof, cream walls, with a green and blue look and a dark neon grid look in the menu. Includes bot skill and movement sliders.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Saira+Condensed:wght@500;600;800&display=swap">
 <style>
@@ -169,7 +169,7 @@ small{font-size:15px}
   <div class="panel" id="vitals"><small>Health</small><b id="health">100</b><div id="track"><div id="bar"></div></div></div>
   <div id="guns"></div>
   <div class="panel" id="place">
-    <svg viewBox="-34 -23 68 46" aria-hidden="true"><path d="M-15 18H15" stroke="#ff7a52" stroke-width="5"/><path d="M-15-18H15" stroke="#3fc0c8" stroke-width="5"/><path d="M15 18a14 14 0 0 0 14-14v-8a14 14 0 0 0-14-14M-15 18a14 14 0 0 1-14-14v-8a14 14 0 0 1 14-14" fill="none" stroke="#f0e2c8" stroke-width="5"/><g id="dot"><circle r="4.5" fill="#ffd23c"/></g></svg>
+    <svg viewBox="-34 -23 68 46" aria-hidden="true"><path id="dial-floor" d="M-15 18H15" stroke="#ff7a52" stroke-width="5"/><path id="dial-roof" d="M-15-18H15" stroke="#3fc0c8" stroke-width="5"/><path d="M15 18a14 14 0 0 0 14-14v-8a14 14 0 0 0-14-14M-15 18a14 14 0 0 1-14-14v-8a14 14 0 0 1 14-14" fill="none" stroke="#f0e2c8" stroke-width="5"/><g id="dot"><circle r="4.5" fill="#ffd23c"/></g></svg>
     <div class="wide"><small>Surface</small><b id="surface"></b></div>
     <div class="wide"><small>Speed, m/s</small><b id="speed">0</b></div>
   </div>
@@ -184,7 +184,7 @@ small{font-size:15px}
 </section>
 <main id="menu">
   <h1><img src="assets/logo.svg" alt="Duelality" width="1516" height="380"></h1>
-  <p>Hunt the bot, or a friend, across floor, walls and roof. You run 20% faster on walls, yellow pads throw you to the opposite side, green pads throw you forward, and the blue portals link the two far ends, for you and your shots. Everyone also carries a portal gun: place two portals on any surface and only you can travel between them. To rocket jump, look down, jump and fire a rocket at your feet. It costs some health, and carries you across to the opposite side. Guns and health lie on the red floor and blue roof.</p>
+  <p>Hunt the bot, or a friend, across floor, walls and roof. You run 20% faster on walls, yellow pads throw you to the opposite side, green pads throw you forward, and the blue portals link the two far ends, for you and your shots. Everyone also carries a portal gun: place two portals on any surface and only you can travel between them. To rocket jump, look down, jump and fire a rocket at your feet. It costs some health, and carries you across to the opposite side. Guns and health lie on the floor and the roof, never on the walls.</p>
   <label for="name" id="who">Your name<input id="name" type="text" maxlength="20" autocomplete="nickname" spellcheck="false" placeholder="Shown to your friend and on the scores"></label>
   <button id="start" disabled>Building arena…</button>
   <fieldset class="rule" id="type"><legend>Match type</legend>
