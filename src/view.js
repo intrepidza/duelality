@@ -65,7 +65,7 @@ function boostMesh(pad) {
 // You, then your opponent, whichever characters you are.
 const TEAM = [{ paint: '#f3ead6', suit: '#1d4aa3', glow: PAD }, { paint: '#7a3df0', suit: '#2a1f52', glow: '#7dffb0' }];
 const HOLD = { machine: [0.2, -0.17, -0.5], rocket: [0.23, -0.22, -0.6], sniper: [0.18, -0.17, -0.5], grenade: [0.2, -0.17, -0.5], shotgun: [0.2, -0.17, -0.5], plasma: [0.21, -0.18, -0.52], gate: [0.2, -0.18, -0.48] }, HELD_SCALE = 0.72, HELD_FOV = 55;
-export const ZOOM = 1.25; // how much bigger everything looks while zoomed in
+export const ZOOM = 1.4; // how much bigger everything looks while zoomed in
 const KICK = { machine: 0.025, rocket: 0.13, grenade: 0.09, sniper: 0.16, shotgun: 0.17, plasma: 0.035, gate: 0.05 };
 
 function pickupMesh(item, gun) {
