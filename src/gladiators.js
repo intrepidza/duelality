@@ -410,7 +410,7 @@ const build = {
   },
 };
 
-const LOOK = { gridiron: ['#a8adb5', '#a56a47'], pugil: ['#b9bec6', '#6b4128'], cannonball: ['#80858d', '#a56a47'], slipstream: ['#c3c8cf', '#d39a76'], centurion: ['#b4b6b8', '#8a5636'] }; // steel, skin
+const LOOK = { gridiron: ['#a8adb5', '#e2ae8c'], pugil: ['#b9bec6', '#6b4128'], cannonball: ['#80858d', '#a56a47'], slipstream: ['#c3c8cf', '#d39a76'], centurion: ['#b4b6b8', '#8a5636'] }; // steel, skin
 const models = {}; // each character's geometry is built once and shared
 
 /** One character, ready to pose. colours: { paint, suit, glow }. envMap is the light around them. */
