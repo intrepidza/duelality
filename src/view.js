@@ -65,6 +65,7 @@ function boostMesh(pad) {
 // You, then your opponent, whichever characters you are.
 const TEAM = [{ paint: '#f3ead6', suit: '#1d4aa3', glow: PAD }, { paint: '#7a3df0', suit: '#2a1f52', glow: '#7dffb0' }];
 const HOLD = { machine: [0.2, -0.17, -0.5], rocket: [0.23, -0.22, -0.6], sniper: [0.18, -0.17, -0.5], grenade: [0.2, -0.17, -0.5], shotgun: [0.2, -0.17, -0.5], plasma: [0.21, -0.18, -0.52], gate: [0.2, -0.18, -0.48] }, HELD_SCALE = 0.72, HELD_FOV = 55;
+export const ZOOM = 1.25; // how much bigger everything looks while zoomed in
 const KICK = { machine: 0.025, rocket: 0.13, grenade: 0.09, sniper: 0.16, shotgun: 0.17, plasma: 0.035, gate: 0.05 };
 
 function pickupMesh(item, gun) {
@@ -213,10 +214,10 @@ export function createView(canvas, w0) {
   function render(w, poses, time, dt, { me = 0, alpha = 1, third = false, fov = 90, zoom = false, behind = 4.5 } = {}) {
     const cw = canvas.clientWidth, ch = canvas.clientHeight, size = renderer.getSize(new THREE.Vector2());
     if (size.x !== cw || size.y !== ch) renderer.setSize(cw, ch, false);
-    zoomed += ((zoom ? 0.28 : 1) - zoomed) * Math.min(1, dt * 18);
+    zoomed += ((zoom ? ZOOM : 1) - zoomed) * Math.min(1, dt * 18);
     distance = third ? distance + (behind - distance) * Math.min(1, dt * 14) : 0.6; // glides, and pulls out from your eyes
     camera.aspect = handCam.aspect = cw / ch;
-    camera.fov = fov * zoomed;
+    camera.fov = (Math.atan(Math.tan((fov * Math.PI) / 360) / zoomed) * 360) / Math.PI;
     camera.updateProjectionMatrix();
     handCam.updateProjectionMatrix();
 
@@ -308,7 +309,7 @@ export function createView(canvas, w0) {
     // The hand camera is narrower than the world camera, so spread the muzzle to match on screen.
     const spread = Math.tan((camera.fov * Math.PI) / 360) / Math.tan((HELD_FOV * Math.PI) / 360);
     muzzle = [h[0] * narrow * spread, (h[1] + 0.03) * spread, h[2] - g.userData.muzzle * HELD_SCALE];
-    if (!outside && zoomed > 0.8) { renderer.clearDepth(); renderer.render(handScene, handCam); }
+    if (!outside) { renderer.clearDepth(); renderer.render(handScene, handCam); }
 
     if (!third) return [0, 0];
     const hit = trace(w, pose.eye, dir, mine), v = V(add(pose.eye, dir, hit.t)).project(camera);
@@ -337,7 +338,7 @@ export function createView(canvas, w0) {
       else if (event.weapon === 'machine') Object.assign(spin, { left: Math.min(spin.left + 3, 9), pace: 3.5 });
       if (event.who === me) kick = Math.max(kick, KICK[event.weapon] * (event.ball ?? 1));
       const tint = event.weapon === 'gate' ? gateColour(event.who === me, event.gate) : GUN_COLOURS[event.weapon];
-      if (!own || zoomed > 0.8) fx.flash(m, tint, own ? 0.045 : 0.16);
+      fx.flash(m, tint, own ? 0.045 : 0.16);
       const many = event.paths?.length > 1;
       for (const { to, hit, via } of event.paths ?? []) {
         for (const [a, b] of legs(m, via, to)) {

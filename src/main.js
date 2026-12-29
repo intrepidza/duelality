@@ -1,4 +1,4 @@
-import { createView, blend } from './view.js';
+import { createView, blend, ZOOM } from './view.js';
 import { LOOKS } from './looks.js';
 import { createInput } from './input.js';
 import { createSound } from './sound.js';
@@ -216,7 +216,7 @@ document.addEventListener('pointerlockchange', () => {
   if (now) $('hint').textContent = '';
 });
 
-const zooming = () => input.zoom() && me().weapon === 'sniper' && !me().dead;
+const zooming = () => input.zoom() && me().weapon !== 'gate' && !me().dead;
 function cycle(by) {
   const have = WEAPON_KEYS.filter((k) => me().owned[k] && me().ammo[k]), i = have.indexOf(pick ?? me().weapon);
   if (have.length) pick = have[(i + by + have.length) % have.length];
@@ -235,7 +235,7 @@ const input = createInput(canvas, { jump: $('jump'), fire: $('fire') }, {
   active: () => playing,
   onLook(dx, dy) {
     if (me().dead) return;
-    const k = 0.0022 * tune.sens * (zooming() ? 0.3 : 1);
+    const k = 0.0022 * tune.sens / (zooming() ? ZOOM : 1);
     look(me().s, -dx * k, -dy * k);
     look(prev[ME], -dx * k, -dy * k); // turn both snapshots so looking never waits for a tick
   },
@@ -374,7 +374,6 @@ function hud(dt, cross) {
   $('balls').classList.toggle('wait', p.balls >= balls.length);
   $('gates').style.visibility = p.weapon === 'gate' && !p.dead ? 'visible' : 'hidden';
   p.gates.forEach((g, i) => $('gates').children[i].classList.toggle('set', !!g));
-  $('scope').style.opacity = zooming() ? 1 : 0;
   $('cross').style.transform = `translate(${cross[0]}px, ${cross[1]}px)`;
   $('cross').style.visibility = p.dead ? 'hidden' : '';
 }
