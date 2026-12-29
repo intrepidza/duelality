@@ -4,7 +4,7 @@ import { arenaGeometry } from './mesh.js';
 import { healthKit, grenade, plasmaBall } from './models.js';
 import { gunsmith, GUN_COLOURS } from './guns.js';
 import { createDeaths, deathBy } from './deaths.js';
-import { gladiator, pose as poseGladiator, arenaReflections } from './gladiators.js';
+import { gladiator, walk, pose as poseGladiator, arenaReflections } from './gladiators.js';
 import { jet } from './puffs.js';
 import { createEffects } from './effects.js';
 import { createMarks } from './marks.js';
@@ -216,6 +216,7 @@ export function createView(canvas, w0) {
   function runSpins(dt) { for (const s of spins) if (s) { const k = 1 - Math.exp(-dt * s.pace), by = s.left * k; s.angle += by; s.left -= by; } }
   let kick = 0, sway = 0, raise = 0, inHand = '', zoomed = 1, distance = 3, muzzle = [0, 0, 0];
 
+  const steps = []; // players whose foot came down in the last frame drawn
   const burning = {}; // seconds each player's jump-jets have left to burn
   const JET = 0.34;
   const aim = (obj, right, up, back) => obj.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(V(right), V(up), V(back)));
@@ -239,7 +240,8 @@ export function createView(canvas, w0) {
     swapGun(f, p.weapon, time, dt);
     turnGun(f.guns[f.holds], p.id);
     const along = flat(p.s.vel, up), speed = len(along), way = speed > 0.01 ? [dot(along, cross(fwd, up)) / speed, -dot(along, fwd) / speed] : [0, -1];
-    poseGladiator(f.body, time, dt / Math.sqrt(size), { speed, way, grounded: p.s.mode === 'ground', pitch: pose.pitch, weapon: f.holds, dip: f.dip });
+    const stepped = poseGladiator(f.body, time, dt / Math.sqrt(size), { speed, way, grounded: p.s.mode === 'ground', pitch: pose.pitch, weapon: f.holds, dip: f.dip });
+    if (stepped) steps.push(p.id);
     const left = p.s.mode === 'ground' ? 0 : burning[p.id] ?? 0;
     if (left > 0) {
       f.group.updateMatrixWorld(true);
@@ -308,7 +310,13 @@ export function createView(canvas, w0) {
     for (const id in burning) burning[id] -= dt;
     for (const p of w.players) if (!p.dead) stood[p.id] = poses[p.id];
     deaths.update(dt);
-    for (const p of w.players) if (!p.dead && (p.id !== me || third)) drawFighter(fighter(p.id === me ? 0 : 1, p.look), p, poses[p.id], time + p.id, dt);
+    steps.length = 0;
+    for (const p of w.players) {
+      if (p.dead) continue;
+      const f = fighter(p.id === me ? 0 : 1, p.look);
+      if (p.id !== me || third) drawFighter(f, p, poses[p.id], time + p.id, dt);
+      else if (walk(f.body, dt / Math.sqrt(p.s.size), len(flat(p.s.vel, poses[me].up)), p.s.mode === 'ground')) steps.push(me); // unseen, but heard
+    }
     for (const p of pads) p.rings.forEach((r, i) => {
       const t = (time * 0.7 + i / 4) % 1;
       r.position.y = 0.15 + t * t * 4.5;
@@ -453,7 +461,7 @@ export function createView(canvas, w0) {
       if (deathBy(event.weapon) !== 'lump') { fx.sparks(event.pos, team(event.who).paint, 14, 6, 0.1); fx.sparks(event.pos, team(event.who).glow, 10, 6, 0.08); }
     }
   }
-  return { render, show, clear() { marks.clear(); deaths.clear(); tidy([]); stood.length = 0; }, setLook, setBright };
+  return { render, show, steps, clear() { marks.clear(); deaths.clear(); tidy([]); stood.length = 0; }, setLook, setBright };
 }
 
 /** The straight parts of a shot's path, between the portals it went through. */

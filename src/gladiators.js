@@ -465,14 +465,22 @@ const TURN = -0.95, SIDE = { gridiron: 0.38, pugil: 0.35, cannonball: 0.42, slip
 const UP = V(0, 1, 0), square = (v) => v.applyAxisAngle(UP, -TURN); // from the way they face to their turned body
 const REACH = { machine: 0.27, rocket: 0.24, sniper: 0.25, grenade: 0.22, shotgun: 0.3, plasma: 0.22, gate: 0.24 }; // how far along each gun the left hand holds
 
+const footfalls = (stride) => Math.floor(stride / PI + 0.5); // how many times a foot has come down by this point of the stride
+/** Move the running legs on. Returns whether a foot came down. */
+export function walk(g, dt, speed, grounded) {
+  const before = footfalls(g.stride);
+  g.stride += dt * (5 + Math.min(speed, 18) * 0.65);
+  return grounded && speed > 2.5 && footfalls(g.stride) !== before;
+}
+
 /** speed in m/s; way: [right, back] direction of travel seen from the character; pitch: aim, up is positive; dip: 0 is aiming, 1 is the gun
- *  down by the hip, halfway through a weapon swap. */
+ *  down by the hip, halfway through a weapon swap. Returns whether a foot came down. */
 export function pose(g, time, dt, { speed = 0, way = [0, -1], grounded = true, pitch = 0, weapon = 'machine', dip = 0 }) {
   const { bones: b, hands } = g, wide = STANCE[g.key], ease = 1 - Math.exp(-dt * 12);
   g.run += ((grounded ? Math.min(speed / 7, 1) : 0) - g.run) * ease;
   g.air += (+!grounded - g.air) * ease;
   if (speed > 0.5) g.way = g.way.map((v, i) => v + (way[i] - v) * ease);
-  g.stride += dt * (5 + Math.min(speed, 18) * 0.65);
+  const stepped = walk(g, dt, speed, grounded);
   const { run, air } = g, still = (1 - run) * (1 - air), lean = -0.2 * run * -g.way[1], breath = Math.sin(time * 1.8);
   b.spine.position.y = HIP - 0.025 + breath * 0.003 * still - run * (0.03 - 0.03 * Math.abs(Math.sin(g.stride)));
   b.spine.rotation.set(lean, TURN, 0);
@@ -500,4 +508,5 @@ export function pose(g, time, dt, { speed = 0, way = [0, -1], grounded = true, p
     E.set((z > 0 ? -z * 2.5 : -z * 0.7) * run - air * 0.5, -s * 0.22 * still, 0);
     b['foot' + n].quaternion.copy(b['thigh' + n].quaternion).multiply(b['shin' + n].quaternion).invert().multiply(Q.setFromAxisAngle(UP, -TURN)).multiply(Q.setFromEuler(E));
   }
+  return stepped;
 }

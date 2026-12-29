@@ -721,6 +721,8 @@ if (intro) startIntro(); else endIntro();
 
 // An online match never stops for one player's menu.
 const running = () => !film && (!!net || (playing && !connecting));
+/** Heard as each foot comes down. Your own are quiet, so you can hear somebody coming. */
+function footsteps(poses) { for (const id of view.steps) sound.play('step', id === ME ? null : poses[id].eye, poses[ME], id === ME ? 0.3 : 1); }
 let time = 0;
 function draw(dt) {
   time += dt;
@@ -728,6 +730,7 @@ function draw(dt) {
     const poses = w.players.map(snap), moving = rolling || film.over ? dt * (film.over ? 1 : pace) : 0;
     sound.rockets(rolling && !film.over ? w.rockets.filter((r) => !r.ball) : [], poses[ME]);
     hud(moving, view.render(w, poses, time, moving, { me: ME, third, behind: tune.behind, fov: tune.fov, aside: intro }));
+    footsteps(poses);
     filmBar();
     return;
   }
@@ -739,6 +742,7 @@ function draw(dt) {
   const mine = poses[ME];
   sound.rockets(running() ? w.rockets.filter((r) => !r.ball) : [], mine);
   hud(dt, view.render(w, poses, time, running() ? dt : 0, { me: ME, alpha, third, behind: tune.behind, fov: tune.fov, zoom: zooming() }));
+  footsteps(poses);
 }
 let last = performance.now();
 function frame(now) {
