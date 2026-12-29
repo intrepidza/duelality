@@ -87,6 +87,7 @@ small{font-size:15px}
 #gates i{width:14px;height:14px;border-radius:50%;border:3px solid #2fe6b0;background:#2a151180;box-shadow:0 0 0 1.5px #2a1511}#gates i.set{background:#2fe6b0}#gates i+i{border-color:#ff8a1f}#gates i+i.set{background:#ff8a1f}
 #red{position:absolute;inset:0;opacity:0;background:radial-gradient(ellipse at center,transparent 45%,#c0140cd0)}
 #warp{position:absolute;inset:0;opacity:0;background:radial-gradient(ellipse,#cfeaff40 0,#4aa8ffb0 60%,#123a8ae0)}
+#jet{position:absolute;inset:55% 0 0;opacity:0;background:radial-gradient(ellipse 32% 85% at 34% 106%,#fff3c0e0,#ff9a2eb0 40%,#ff4d1200),radial-gradient(ellipse 32% 85% at 66% 106%,#fff3c0e0,#ff9a2eb0 40%,#ff4d1200)}
 #scope{position:absolute;inset:0;opacity:0;background:radial-gradient(circle at center,transparent 0 38vmin,#140a08 38.3vmin)}
 #hint{position:fixed;top:92px;left:50%;transform:translateX(-50%);width:max-content;max-width:90vw;background:#2a1511d9;color:#fff;padding:6px 14px;border-radius:6px;pointer-events:none}
 #hint:empty,body:not(.playing) #hint{display:none}
@@ -106,7 +107,7 @@ small{font-size:15px}
 <body>
 <canvas id="view" aria-label="3D arena"></canvas>
 <div id="hud">
-  <div id="red"></div><div id="warp"></div><div id="scope"></div>
+  <div id="red"></div><div id="warp"></div><div id="jet"></div><div id="scope"></div>
   <div id="cross"><i></i><i></i><i></i><i></i><svg id="mark" viewBox="0 0 34 34" stroke="#ffd23c" stroke-width="3"><path d="M4 4l8 8M30 4l-8 8M4 30l8-8M30 30l-8-8"/></svg></div>
   <div id="balls"><i></i><i></i><i></i><i></i></div>
   <div id="gates"><i></i><i></i></div>
@@ -137,7 +138,7 @@ small{font-size:15px}
   <fieldset><legend>Arena look</legend><div id="looks"></div></fieldset>
   <label for="skill" class="solo">Bot<select id="skill"><option value="off">Off</option><option value="easy">Easy</option><option value="normal">Normal</option><option value="hard">Hard</option></select></label>
   <dl>
-    <dt>W A S D</dt><dd>Move</dd><dt>Space</dt><dd>Jump. Press again in mid-air to double jump, or just as you land to keep your speed</dd>
+    <dt>W A S D</dt><dd>Move</dd><dt>Space</dt><dd>Jump. Press again in mid-air to fire your jump-jets, or just as you land to keep your speed</dd>
     <dt>Left click</dt><dd>Fire (or F)</dd><dt>Right click</dt><dd>Sniper zoom, or second portal (or Z)</dd>
     <dt>1 to 7, Q</dt><dd>Change weapon</dd><dt>Wheel</dt><dd>Camera distance. All the way in is first person</dd><dt>V</dt><dd>First or third person</dd><dt>Enter</dt><dd>Full screen on or off</dd><dt>Esc or P</dt><dd>Pause</dd>
   </dl>

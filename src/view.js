@@ -115,8 +115,9 @@ export function createView(canvas, w0) {
       group.add(body.root);
       body.hands.add(...Object.values(guns));
       const shadow = new THREE.Mesh(new THREE.CircleGeometry(0.55, 24), new THREE.MeshBasicMaterial({ color: '#1a0f0d', transparent: true, opacity: 0.35, depthWrite: false }));
-      scene.add(group, shadow);
-      fighters.set(key, { body, group, guns, shadow });
+      const flames = [0, 1].map(() => { const m = jet(0.075, 0.8); m.visible = false; return m; });
+      scene.add(group, shadow, ...flames);
+      fighters.set(key, { body, group, guns, shadow, flames });
     }
     return fighters.get(key);
   }
@@ -154,6 +155,8 @@ export function createView(canvas, w0) {
   function runSpins(dt) { for (const s of spins) if (s) { const k = 1 - Math.exp(-dt * s.pace), by = s.left * k; s.angle += by; s.left -= by; } }
   let kick = 0, sway = 0, raise = 0, inHand = '', zoomed = 1, distance = 4.5, muzzle = [0, 0, 0];
 
+  const burning = {}; // seconds each player's jump-jets have left to burn
+  const JET = 0.34;
   const aim = (obj, right, up, back) => obj.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(V(right), V(up), V(back)));
 
   function drawFighter(f, p, pose, time, dt) {
@@ -167,6 +170,19 @@ export function createView(canvas, w0) {
     turnGun(f.guns[p.weapon], p.id);
     const along = flat(p.s.vel, up), speed = len(along), way = speed > 0.01 ? [dot(along, cross(fwd, up)) / speed, -dot(along, fwd) / speed] : [0, -1];
     poseGladiator(f.body, time, dt / Math.sqrt(size), { speed, way, grounded: p.s.mode === 'ground', pitch: pose.pitch, weapon: p.weapon });
+    const left = p.s.mode === 'ground' ? 0 : burning[p.id] ?? 0;
+    if (left > 0) {
+      f.group.updateMatrixWorld(true);
+      f.flames.forEach((m, i) => {
+        f.body.bones[i ? 'footR' : 'footL'].getWorldPosition(m.position);
+        m.position.addScaledVector(V(up), -0.06 * size);
+        m.quaternion.setFromUnitVectors(V([0, 0, 1]), V(mul(up, -1)));
+        m.scale.set(size, size, size * (0.35 + 0.65 * Math.min(1, left / (JET * 0.6))));
+        m.userData.time.value += dt;
+        m.visible = true;
+        if (dt) for (let k = 0; k < 2; k++) fx.thrust(m.position.toArray(), mul(up, -1));
+      });
+    }
     const s = project(foot, 4), n = normal(s);
     f.shadow.position.set(...add(s, n, 0.03));
     f.shadow.quaternion.setFromUnitVectors(V([0, 0, 1]), V(n));
@@ -197,7 +213,8 @@ export function createView(canvas, w0) {
 
     clock.value = time;
     runSpins(dt);
-    for (const f of fighters.values()) f.group.visible = f.shadow.visible = false;
+    for (const f of fighters.values()) { f.group.visible = f.shadow.visible = false; for (const m of f.flames) m.visible = false; }
+    for (const id in burning) burning[id] -= dt;
     for (const p of w.players) if (!p.dead && (p.id !== me || third)) drawFighter(fighter(p.id === me ? 0 : 1, p.look), p, poses[p.id], time + p.id, dt);
     for (const p of pads) p.rings.forEach((r, i) => {
       const t = (time * 0.7 + i / 4) % 1;
@@ -234,7 +251,7 @@ export function createView(canvas, w0) {
       }
     }
     fx.update(dt, camera.position);
-    const glows = fx.glows(w.rockets.filter((r) => !r.ball).map((r) => r.pos), GLOWS);
+    const glows = fx.glows([...w.players.filter((p) => burning[p.id] > 0 && !p.dead).map((p) => feet(p.s)), ...w.rockets.filter((r) => !r.ball).map((r) => r.pos)], GLOWS);
     arena.glows.value.forEach((u, i) => (glows[i] ? u.set(...glows[i][0], glows[i][1]) : u.set(0, 0, 0, 0)));
 
     gates.update(w.players, me, dt);
@@ -298,7 +315,12 @@ export function createView(canvas, w0) {
       }
     }
     if (event.type === 'explode') { if (event.ball) fx.plasma(event.pos, GUN_COLOURS.plasma, WEAPONS.plasma.balls[event.ball - 1].splash); else fx.explosion(event.pos); }
-    if (event.type === 'double' && !(event.who === me && !third)) { const { s } = w.players[event.who]; fx.burst(feet(s), '#ffffff', 0.9 * s.size); }
+    if (event.type === 'double') {
+      const { s } = w.players[event.who], at = feet(s);
+      burning[event.who] = JET;
+      for (let i = 0; i < 10; i++) fx.thrust(add(at, cross(s.fwd, s.up), (i % 2 ? 0.15 : -0.15) * s.size), mul(s.up, -1));
+      fx.sparks(at, '#ffb347', 8, 4, 0.05);
+    }
     if (event.type === 'warp') for (const p of [event.from, event.pos]) { ripple(p); fx.sparks(p, '#a9dcff', 10, 4, 0.08); }
     if (event.type === 'portal') PORTALS.forEach((_, i) => { ripple(portalPoint(i)); const q = portalPoint(i); fx.sparks(add(q, normal(q), 0.6), '#a9dcff', 22, 6, 0.1); fx.burst(add(q, normal(q), 0.4), PORTAL, 2.4); });
     if (event.type === 'travel') { gates.ripple(event.who); w.players[event.who].gates.forEach((g, i) => { if (g) fx.sparks(add(g, normal(g), 0.4), gateColour(event.who === me, i), 16, 5, 0.09); }); }

@@ -286,7 +286,7 @@ function compass(s) {
 /** Which wall this is, by the side of the room it stands on: you face it by looking against its normal. */
 const wallName = (n, [x, , z]) => Math.abs(x) < 7 && Math.abs(z) < 15 ? 'Center wall' : Math.hypot(Math.abs(x) - 24, z) < 8 ? 'Pillar' : `${pointOf(headingOf(mul(n, -1)), ['North', 'East', 'South', 'West'])} wall`;
 
-let markFor = 0, redness = 0, newsFor = 0, warp = 0;
+let markFor = 0, redness = 0, burn = 0, newsFor = 0, warp = 0;
 const say = (text, seconds = 2) => { $('news').textContent = text; newsFor = seconds; };
 
 function react(e) {
@@ -297,7 +297,7 @@ function react(e) {
   view.show(e, w, { me: ME, third });
   const deep = e.ball ? 1.25 - e.ball * 0.14 : 1; // bigger plasma balls sound deeper and louder
   if (e.weapon === 'gate' && e.type === 'shot') {
-    sound.play(e.ok ? 'warp' : 'dud', at, ear, 1, e.gate ? 0.85 : 1.15);
+    sound.play(e.ok ? 'gate' : 'dud', at, ear, 1, e.gate ? 0.9 : 1.08);
     if (mine && e.ok) nextGate = 1 - e.gate;
     if (mine && !e.ok) say('No room for a portal there', 1);
   } else if (e.type === 'shot') {
@@ -317,7 +317,7 @@ function react(e) {
     say(e.who === e.by ? (mine ? 'You blew yourself up' : `${them()} went up in smoke`) : mine ? `${them()} fragged you` : `${e.head ? 'Headshot! ' : ''}You fragged ${them().toLowerCase()}`);
   } else if (e.type === 'spawn') { if (mine) pick = null; sound.play('spawn', at, ear); }
   else if (e.type === 'portal' || e.type === 'travel') { if (mine) warp = 1; sound.play('portal', at, ear); }
-  else sound.play(e.type, at, ear);
+  else { if (mine && e.type === 'double') burn = 1; sound.play(e.type, at, ear); }
 }
 
 function hud(dt, cross) {
@@ -342,6 +342,8 @@ function hud(dt, cross) {
   if (silent > 1) say("Waiting for your friend’s connection", 0.2);
   $('ping').textContent = net?.duel.ping ? `${net.duel.ping} ms` : '';
   markFor -= dt; newsFor -= dt; redness = Math.max(0, redness - dt * 1.6); warp = Math.max(0, warp - dt * 3.5);
+  burn = Math.max(0, burn - dt * 3.2);
+  $('jet').style.opacity = third ? 0 : burn * (0.8 + Math.random() * 0.2);
   $('warp').style.opacity = warp;
   if (newsFor <= 0) $('news').textContent = p.dead ? 'Respawning' : '';
   $('mark').style.opacity = markFor > 0 ? 1 : 0;
@@ -403,5 +405,5 @@ ticker.onmessage = () => { if (document.hidden && net) frame(performance.now());
 $('start').disabled = false;
 $('start').textContent = joining ? 'Join your friend' : 'Play';
 const testing = new URLSearchParams(location.search).get('test');
-if (testing !== null) window.game = { get w() { return w; }, get net() { return net; }, get ME() { return ME; }, sound, tick(n) { for (let i = 0; i < n; i++) advance(TICK); }, draw, sync() { prev = w.players.map(snap); }, set third(v) { third = v; }, get playing() { return playing; } };
+if (testing !== null) window.game = { react, get w() { return w; }, get net() { return net; }, get ME() { return ME; }, sound, tick(n) { for (let i = 0; i < n; i++) advance(TICK); }, draw, sync() { prev = w.players.map(snap); }, set third(v) { third = v; }, get playing() { return playing; } };
 if (testing === null || testing === 'live') requestAnimationFrame(loop);

@@ -46,6 +46,10 @@ export function createEffects(scene) {
         puffs.add(add(at, jitter(0.05 * k)), { life: 0.8 + Math.random() * 0.5, size: [0.1 * k, (0.3 + Math.random() * 0.14) * k], opacity: thick, heat: 0.75, cool: 0.13, vel: add(back, jitter(0.45)), drag: 2 });
       }
     },
+    /** Jump-jet exhaust from one boot: a hot puff blown along `down`, cooling to thin smoke. */
+    thrust(at, down) {
+      puffs.add(add(at, jitter(0.03)), { life: 0.3 + Math.random() * 0.25, size: [0.07, 0.24 + Math.random() * 0.12], opacity: 0.55, heat: 1, cool: 0.5, vel: add(mul(down, 5 + Math.random() * 2), jitter(0.7)), drag: 5, colour: '#b8aea6' });
+    },
     burst: (at, colour, size) => spawn(BALL, colour, at, { life: 0.3, size: [0.3, size], opacity: [0.6, 0] }),
     flash: (at, colour, size) => spawn(BALL, colour, at, { life: 0.06, size: [size, size * 0.5] }),
     /** size: splash radius in metres. */
