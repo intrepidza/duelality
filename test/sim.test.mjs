@@ -84,7 +84,7 @@ test('hopping keeps momentum only when each jump is pressed at the right time', 
   const hop = (press) => {
     const s = at([-30, -6.5, 9], [1, 0, 0]);
     s.vel = [16, 0, 0]; let jumps = 0;
-    for (let i = 0; i < 1.5 / TICK; i++) if (step(s, { ...idle, forward: 1, jump: press(s, i) }, TICK) === 'jump') jumps++;
+    for (let i = 0; i < 1.5 / TICK; i++) if (step(s, { ...idle, forward: 1, jump: press(s, i) }, TICK, { ...DEFAULTS, speed: 10 }) === 'jump') jumps++;
     return { jumps, flat: len(flat(s.vel, s.up)) };
   };
   const falling = (s, h) => s.mode === 'air' && dot(s.vel, s.up) < 0 && field(s.pos) < h;

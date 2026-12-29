@@ -5,7 +5,7 @@ import { createGame, stepGame, WEAPON_KEYS, CHARACTERS } from './game.js';
 import { eye, TICK, EYE, CENTRE } from './sim.js';
 import { add, len, lerp, norm, flat } from './vec.js';
 
-export const PROTOCOL = 4; // raise when messages change, so two different versions refuse to play
+export const PROTOCOL = 5; // raise when messages change, so two different versions refuse to play
 const SNAPSHOT_EVERY = 3; // ticks
 const RESEND = 14; // recent commands repeated in every message, to ride out losses
 const REMEMBER = 50; // ticks of history the host can look back through for a guest's shot
@@ -15,17 +15,17 @@ const MODES = ['ground', 'air', 'flip'];
 const short = (key, v) => (typeof v === 'number' ? Math.round(v * 1e4) / 1e4 : v);
 const encode = (m) => JSON.stringify(m, short);
 
-const packBody = (s) => [s.pos, s.vel, s.up, s.fwd, s.pitch, MODES.indexOf(s.mode), s.target, +s.held, Math.min(s.pressed, 99), Math.min(s.landed, 99), s.size, s.portal, s.pad, s.turns, +s.doubled];
-const unpackBody = ([pos, vel, up, fwd, pitch, mode, target, held, pressed, landed, size, portal, pad, turns, doubled]) =>
-  ({ pos, vel, up, fwd, pitch, mode: MODES[mode], target, held: !!held, pressed, landed, size, portal, pad, turns, doubled: !!doubled });
-const packPlayer = (p) => [packBody(p.s), p.health, WEAPON_KEYS.indexOf(p.weapon), p.cool, p.dead, WEAPON_KEYS.map((k) => (p.owned[k] ? p.ammo[k] : -1)), p.frags, p.shots, p.balls, p.rest, CHARACTERS.indexOf(p.look)];
+const packBody = (s) => [s.pos, s.vel, s.up, s.fwd, s.pitch, MODES.indexOf(s.mode), s.target, +s.held, Math.min(s.pressed, 99), Math.min(s.landed, 99), s.size, s.portal, s.pad, s.turns, +s.doubled, s.gate];
+const unpackBody = ([pos, vel, up, fwd, pitch, mode, target, held, pressed, landed, size, portal, pad, turns, doubled, gate]) =>
+  ({ pos, vel, up, fwd, pitch, mode: MODES[mode], target, held: !!held, pressed, landed, size, portal, pad, turns, doubled: !!doubled, gate });
+const packPlayer = (p) => [packBody(p.s), p.health, WEAPON_KEYS.indexOf(p.weapon), p.cool, p.dead, WEAPON_KEYS.map((k) => (p.owned[k] ? p.ammo[k] : -1)), p.frags, p.shots, p.balls, p.rest, CHARACTERS.indexOf(p.look), p.gates];
 const byWeapon = (f) => Object.fromEntries(WEAPON_KEYS.map((k, i) => [k, f(i)]));
-const unpackPlayer = ([s, health, weapon, cool, dead, ammo, frags, shots, balls, rest, look]) =>
-  ({ s: unpackBody(s), health, weapon: WEAPON_KEYS[weapon], cool, dead, frags, shots, balls, rest, look: CHARACTERS[look], owned: byWeapon((i) => ammo[i] >= 0), ammo: byWeapon((i) => Math.max(0, ammo[i])) });
+const unpackPlayer = ([s, health, weapon, cool, dead, ammo, frags, shots, balls, rest, look, gates]) =>
+  ({ s: unpackBody(s), health, weapon: WEAPON_KEYS[weapon], cool, dead, frags, shots, balls, rest, look: CHARACTERS[look], gates, owned: byWeapon((i) => ammo[i] >= 0), ammo: byWeapon((i) => Math.max(0, ammo[i])) });
 
-const packCommand = (c) => [c.n, c.forward, c.right, +c.jump + 2 * +c.fire, WEAPON_KEYS.indexOf(c.weapon), ...c.aim, c.pitch, c.turns, c.view];
+const packCommand = (c) => [c.n, c.forward, c.right, +c.jump + 2 * +c.fire + 4 * +!!c.alt, WEAPON_KEYS.indexOf(c.weapon), ...c.aim, c.pitch, c.turns, c.view];
 const unpackCommand = ([n, forward, right, keys, weapon, x, y, z, pitch, turns, view]) =>
-  ({ n, forward, right, jump: !!(keys & 1), fire: !!(keys & 2), weapon: WEAPON_KEYS[weapon] ?? null, aim: [x, y, z], pitch, turns, view });
+  ({ n, forward, right, jump: !!(keys & 1), fire: !!(keys & 2), alt: !!(keys & 4), weapon: WEAPON_KEYS[weapon] ?? null, aim: [x, y, z], pitch, turns, view });
 
 /** A body part-way between two moments. Jumps across the map (portals, respawns) are not smoothed. */
 export function between(a, b, t) {
@@ -128,7 +128,7 @@ export function createGuest(send) {
       for (const [id, e] of m.e) {
         if (id <= seenEvent) continue;
         seenEvent = id;
-        if (e.who === ME && ['shot', 'jump', 'double', 'pad', 'boost', 'portal', 'land'].includes(e.type)) continue; // already shown
+        if (e.who === ME && ['shot', 'jump', 'double', 'pad', 'boost', 'portal', 'travel', 'land'].includes(e.type)) continue; // already shown
         if ((e.type === 'bounce' || e.type === 'warp') && e.owner === ME) continue;
         if (e.type === 'explode') { if (exploded.has(e.id)) continue; exploded.add(e.id); }
         out.push(e);

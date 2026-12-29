@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Duality</title>
-<meta name="claude:search" content="Duality, a first-person 3D arena shooter (FPS, deathmatch) in the style of Quake 3 with shifting gravity. Fight a bot, or a friend by invite link, with a machine gun, rocket launcher, grenade launcher, sniper rifle, shotgun and plasma gun, run up curved walls onto the roof, use jump pads to flip between floor and roof, and take blue portals between the far ends. Red floor, blue roof, cream walls, or a dark neon grid look from the menu. Includes bot skill and movement sliders.">
+<meta name="claude:search" content="Duality, a first-person 3D arena shooter (FPS, deathmatch) in the style of Quake 3 with shifting gravity. Fight a bot, or a friend by invite link, with a machine gun, rocket launcher, grenade launcher, sniper rifle, shotgun, plasma gun and portal gun, run up curved walls onto the roof, use jump pads to flip between floor and roof, and take blue portals between the far ends. Red floor, blue roof, cream walls, or a dark neon grid look from the menu. Includes bot skill and movement sliders.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Saira+Condensed:wght@500;600;800&display=swap">
 <style>
@@ -83,6 +83,8 @@ small{font-size:15px}
 #balls{position:absolute;left:50%;top:calc(50% + 34px);transform:translateX(-50%);display:flex;gap:5px;align-items:center;visibility:hidden}
 #balls i{width:8px;height:8px;border-radius:50%;background:#ff4fb8;box-shadow:0 0 0 1.5px #2a1511}#balls i:nth-child(2){width:11px;height:11px}#balls i:nth-child(3){width:14px;height:14px}#balls i:nth-child(4){width:18px;height:18px}
 #balls i.used{background:#2a151180}#balls.wait i:not(.used){background:#fff}
+#gates{position:absolute;left:50%;top:calc(50% + 34px);transform:translateX(-50%);display:flex;gap:8px;visibility:hidden}
+#gates i{width:14px;height:14px;border-radius:50%;border:3px solid #2fe6b0;background:#2a151180;box-shadow:0 0 0 1.5px #2a1511}#gates i.set{background:#2fe6b0}#gates i+i{border-color:#ff8a1f}#gates i+i.set{background:#ff8a1f}
 #red{position:absolute;inset:0;opacity:0;background:radial-gradient(ellipse at center,transparent 45%,#c0140cd0)}
 #warp{position:absolute;inset:0;opacity:0;background:radial-gradient(ellipse,#cfeaff40 0,#4aa8ffb0 60%,#123a8ae0)}
 #scope{position:absolute;inset:0;opacity:0;background:radial-gradient(circle at center,transparent 0 38vmin,#140a08 38.3vmin)}
@@ -107,6 +109,7 @@ small{font-size:15px}
   <div id="red"></div><div id="warp"></div><div id="scope"></div>
   <div id="cross"><i></i><i></i><i></i><i></i><svg id="mark" viewBox="0 0 34 34" stroke="#ffd23c" stroke-width="3"><path d="M4 4l8 8M30 4l-8 8M4 30l8-8M30 30l-8-8"/></svg></div>
   <div id="balls"><i></i><i></i><i></i><i></i></div>
+  <div id="gates"><i></i><i></i></div>
   <div id="news" role="status"></div>
   <div id="compass" aria-label="Compass"><div id="tape"></div><b id="heading"></b></div>
   <div class="panel" id="score"><div><small>You</small><b id="mine">0</b></div><div class="bot"><small id="themLabel">Bot</small><b id="theirs">0</b></div><small id="ping"></small></div>
@@ -122,7 +125,7 @@ small{font-size:15px}
 <div id="pads"><button id="fire">Fire</button><button id="jump">Jump</button><button id="pause">Pause</button></div>
 <main id="menu">
   <h1>Duality</h1>
-  <p>Hunt the bot, or a friend, across floor, walls and roof. You run 20% faster on walls, yellow pads throw you to the opposite side, green pads throw you forward, and the blue portals link the two far ends, for you and your shots. Guns and health lie on the red floor and blue roof.</p>
+  <p>Hunt the bot, or a friend, across floor, walls and roof. You run 20% faster on walls, yellow pads throw you to the opposite side, green pads throw you forward, and the blue portals link the two far ends, for you and your shots. Everyone also carries a portal gun: place two portals on any surface and only you can travel between them. Guns and health lie on the red floor and blue roof.</p>
   <button id="start" disabled>Building arena…</button>
   <button id="full">Full screen</button>
   <section id="friends">
@@ -135,8 +138,8 @@ small{font-size:15px}
   <label for="skill" class="solo">Bot<select id="skill"><option value="off">Off</option><option value="easy">Easy</option><option value="normal">Normal</option><option value="hard">Hard</option></select></label>
   <dl>
     <dt>W A S D</dt><dd>Move</dd><dt>Space</dt><dd>Jump. Press again in mid-air to double jump, or just as you land to keep your speed</dd>
-    <dt>Left click</dt><dd>Fire (or F)</dd><dt>Right click</dt><dd>Sniper zoom (or Z)</dd>
-    <dt>1 to 6, wheel</dt><dd>Change weapon</dd><dt>V</dt><dd>First or third person</dd><dt>Enter</dt><dd>Full screen on or off</dd><dt>Esc or P</dt><dd>Pause</dd>
+    <dt>Left click</dt><dd>Fire (or F)</dd><dt>Right click</dt><dd>Sniper zoom, or second portal (or Z)</dd>
+    <dt>1 to 7, Q</dt><dd>Change weapon</dd><dt>Wheel</dt><dd>Camera distance. All the way in is first person</dd><dt>V</dt><dd>First or third person</dd><dt>Enter</dt><dd>Full screen on or off</dd><dt>Esc or P</dt><dd>Pause</dd>
   </dl>
   <div id="tuning"></div>
   <label class="check rule"><input type="checkbox" id="anywhere">Allow normal jumps on walls and roof</label>

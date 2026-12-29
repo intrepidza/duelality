@@ -7,6 +7,7 @@ import { gladiator, pose as poseGladiator, arenaReflections } from './gladiators
 import { jet } from './puffs.js';
 import { createEffects } from './effects.js';
 import { createPortal, PORTAL } from './portal.js';
+import { createGates, gateColour } from './gates.js';
 import { PADS, PAD_RADIUS, BOOSTS, PORTALS, padPoint, portalPoint, normal, field, project } from './arena.js';
 import { add, mul, dot, cross, len, lerp, norm, flat } from './vec.js';
 import { EYE, TICK, eye, feet } from './sim.js';
@@ -63,8 +64,8 @@ function boostMesh(pad) {
 
 // You, then your opponent, whichever characters you are.
 const TEAM = [{ paint: '#f3ead6', suit: '#1d4aa3', glow: PAD }, { paint: '#7a3df0', suit: '#2a1f52', glow: '#7dffb0' }];
-const HOLD = { machine: [0.2, -0.17, -0.5], rocket: [0.23, -0.22, -0.6], sniper: [0.18, -0.17, -0.5], grenade: [0.2, -0.17, -0.5], shotgun: [0.2, -0.17, -0.5], plasma: [0.21, -0.18, -0.52] }, HELD_SCALE = 0.72, HELD_FOV = 55;
-const KICK = { machine: 0.025, rocket: 0.13, grenade: 0.09, sniper: 0.16, shotgun: 0.17, plasma: 0.035 };
+const HOLD = { machine: [0.2, -0.17, -0.5], rocket: [0.23, -0.22, -0.6], sniper: [0.18, -0.17, -0.5], grenade: [0.2, -0.17, -0.5], shotgun: [0.2, -0.17, -0.5], plasma: [0.21, -0.18, -0.52], gate: [0.2, -0.18, -0.48] }, HELD_SCALE = 0.72, HELD_FOV = 55;
+const KICK = { machine: 0.025, rocket: 0.13, grenade: 0.09, sniper: 0.16, shotgun: 0.17, plasma: 0.035, gate: 0.05 };
 
 function pickupMesh(item, gun) {
   const g = new THREE.Group(), up = normal(item.pos), health = item.kind === 'health';
@@ -99,6 +100,7 @@ export function createView(canvas, w0) {
   for (const b of boosts) scene.add(b.group);
   const clock = { value: 0 }, portals = PORTALS.map((_, i) => createPortal(i, clock));
   for (const p of portals) scene.add(p.group);
+  const gates = createGates(scene, clock);
   /** Set off a wave on the portal nearest p. */
   const ripple = (p) => portals[p[0] > 0 ? 0 : 1].ripple(p);
   const reflections = arenaReflections(renderer), gun = gunsmith(reflections), fighters = new Map();
@@ -150,7 +152,7 @@ export function createView(canvas, w0) {
   /** Turn a gun's barrels or drum. The machine gun runs down after firing; the grenade drum clicks round once a shot. */
   function turnGun(g, id) { if (g.userData.spin) g.userData.spin.rotation.z = spins[id]?.angle ?? 0; }
   function runSpins(dt) { for (const s of spins) if (s) { const k = 1 - Math.exp(-dt * s.pace), by = s.left * k; s.angle += by; s.left -= by; } }
-  let kick = 0, sway = 0, raise = 0, inHand = '', zoomed = 1, muzzle = [0, 0, 0];
+  let kick = 0, sway = 0, raise = 0, inHand = '', zoomed = 1, distance = 4.5, muzzle = [0, 0, 0];
 
   const aim = (obj, right, up, back) => obj.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(V(right), V(up), V(back)));
 
@@ -175,6 +177,7 @@ export function createView(canvas, w0) {
     const cw = canvas.clientWidth, ch = canvas.clientHeight, size = renderer.getSize(new THREE.Vector2());
     if (size.x !== cw || size.y !== ch) renderer.setSize(cw, ch, false);
     zoomed += ((zoom ? 0.28 : 1) - zoomed) * Math.min(1, dt * 18);
+    distance = third ? distance + (behind - distance) * Math.min(1, dt * 14) : 0.6; // glides, and pulls out from your eyes
     camera.aspect = handCam.aspect = cw / ch;
     camera.fov = fov * zoomed;
     camera.updateProjectionMatrix();
@@ -186,7 +189,7 @@ export function createView(canvas, w0) {
     const outside = third || mine.dead > 0;
     if (outside) {
       const back = norm(add(add(mul(dir, -1), top, 0.22), right, 0.12));
-      for (let d = 0; d < behind && field(add(cam, back, 0.15)) > 0.3; d += 0.15) cam = add(cam, back, 0.15);
+      for (let d = 0; d < (third ? distance : behind) && field(add(cam, back, 0.15)) > 0.3; d += 0.15) cam = add(cam, back, 0.15);
     }
     camera.position.set(...cam);
     aim(camera, right, top, mul(dir, -1));
@@ -234,6 +237,7 @@ export function createView(canvas, w0) {
     const glows = fx.glows(w.rockets.filter((r) => !r.ball).map((r) => r.pos), GLOWS);
     arena.glows.value.forEach((u, i) => (glows[i] ? u.set(...glows[i][0], glows[i][1]) : u.set(0, 0, 0, 0)));
 
+    gates.update(w.players, me, dt);
     portals.forEach((p) => p.draw(renderer, scene, camera, portals, dt));
     renderer.clear();
     renderer.render(scene, camera);
@@ -278,15 +282,18 @@ export function createView(canvas, w0) {
       if (step) Object.assign(spin, { left: spin.left + step, pace: 12 }); // on to the next chamber
       else if (event.weapon === 'machine') Object.assign(spin, { left: Math.min(spin.left + 3, 9), pace: 3.5 });
       if (event.who === me) kick = Math.max(kick, KICK[event.weapon] * (event.ball ?? 1));
-      if (!own || zoomed > 0.8) fx.flash(m, GUN_COLOURS[event.weapon], own ? 0.045 : 0.16);
+      const tint = event.weapon === 'gate' ? gateColour(event.who === me, event.gate) : GUN_COLOURS[event.weapon];
+      if (!own || zoomed > 0.8) fx.flash(m, tint, own ? 0.045 : 0.16);
       const many = event.paths?.length > 1;
       for (const { to, hit, via } of event.paths ?? []) {
         for (const [a, b] of via ? [[m, via[0]], [via[1], to]] : [[m, to]]) {
           if (event.weapon === 'sniper') fx.beam(a, b, '#cdb0ff', 0.05, 0.7);
+          else if (event.weapon === 'gate') fx.beam(a, b, tint, 0.04, 0.25);
           else fx.beam(a, b, '#fff0b0', many ? 0.01 : 0.014, many ? 0.1 : 0.07);
         }
         if (via) for (const p of via) ripple(p);
-        if (hit === null) fx.sparks(add(to, normal(to), 0.05), '#fff0c8', event.weapon === 'sniper' ? 12 : many ? 2 : 4);
+        if (event.weapon === 'gate') { fx.sparks(add(to, normal(to), 0.1), tint, event.ok ? 20 : 8, 4, 0.08); if (event.ok) fx.burst(add(to, normal(to), 0.2), tint, 1.4); }
+        else if (hit === null) fx.sparks(add(to, normal(to), 0.05), '#fff0c8', event.weapon === 'sniper' ? 12 : many ? 2 : 4);
         else fx.sparks(to, team(hit).paint, many ? 2 : 6, 3);
       }
     }
@@ -294,6 +301,7 @@ export function createView(canvas, w0) {
     if (event.type === 'double' && !(event.who === me && !third)) { const { s } = w.players[event.who]; fx.burst(feet(s), '#ffffff', 0.9 * s.size); }
     if (event.type === 'warp') for (const p of [event.from, event.pos]) { ripple(p); fx.sparks(p, '#a9dcff', 10, 4, 0.08); }
     if (event.type === 'portal') PORTALS.forEach((_, i) => { ripple(portalPoint(i)); const q = portalPoint(i); fx.sparks(add(q, normal(q), 0.6), '#a9dcff', 22, 6, 0.1); fx.burst(add(q, normal(q), 0.4), PORTAL, 2.4); });
+    if (event.type === 'travel') { gates.ripple(event.who); w.players[event.who].gates.forEach((g, i) => { if (g) fx.sparks(add(g, normal(g), 0.4), gateColour(event.who === me, i), 16, 5, 0.09); }); }
     if (event.type === 'kill') { fx.sparks(event.pos, team(event.who).paint, 40, 7, 0.2); fx.sparks(event.pos, team(event.who).glow, 14, 6, 0.12); }
   }
   return { render, show, setLook };

@@ -1,6 +1,6 @@
 # Duality
 
-Arena shooter prototype: curved walls you can run up, jump pads that flip you between floor and roof, forward pads, portals that carry players and shots between the far ends, six guns, a bot, and 1v1 matches by invite link.
+Arena shooter prototype: curved walls you can run up, jump pads that flip you between floor and roof, forward pads, portals that carry players and shots between the far ends, seven guns including a portal gun, a bot, and 1v1 matches by invite link.
 
 - `npm start` serves the game (Three.js loads from a CDN, there is no build step). `npm test` checks the movement rules.
 - `src/arena.js` is the level as one distance field. `src/sim.js` is movement, free of rendering and input so bots and a server can reuse it.
@@ -8,7 +8,7 @@ Arena shooter prototype: curved walls you can run up, jump pads that flip you be
 - `src/bot.js` plays through the same commands as a person (`SKILLS` sets difficulty). `src/nav.js` finds its routes over every surface.
 - Compass: north is -z and east is +x. Forward pads (`BOOSTS` in `src/arena.js`) take their direction from it.
 - `src/gladiators.js` builds and poses the five characters. `createGame` gives each player one at random (`look`, from `CHARACTERS` in `src/game.js`), never the same one to both.
-- `src/portal.js` draws the portals, including the live view through them.
+- `src/portal.js` draws the two fixed wall portals, including the live view through them. `src/gates.js` draws the ones players place with the portal gun.
 - `src/guns.js` builds the six guns and the rocket. `src/puffs.js` draws fire and smoke. `src/view.js`, `models.js`, `effects.js` and `mesh.js` draw. `src/surface.js` builds the arena's triangles. `src/looks.js` holds the arena's looks (Sunset stripes and Night grid), picked in the menu and saved per player. `src/sound.js` plays the recorded effects in `assets/sfx/` (made with ElevenLabs) and synthesises the rest.
 - `src/input.js` and `src/main.js` handle controls, HUD and tuning.
 - Movement values, including `jumpAnywhere`, are in `DEFAULTS` in `src/sim.js`.

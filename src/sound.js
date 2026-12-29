@@ -64,6 +64,7 @@ export function createSound() {
     fizz: (v) => { hiss(5000, 300, 0.3, 0.3, v); tone('sine', 200, 50, 0.25, 0.3, v); },
     recharge: (v) => tone('triangle', 120, 900, 1.9, 0.06, v),
     spawn: (v) => { tone('sine', 220, 1100, 0.45, 0.2, v); tone('triangle', 330, 1650, 0.4, 0.1, v); hiss(400, 6000, 0.4, 0.1, v); },
+    dud: (v) => { tone('square', 200, 90, 0.16, 0.05, v); hiss(1500, 300, 0.14, 0.08, v); },
     bounce: (v) => tone('triangle', 1300, 700, 0.07, 0.12, v),
     bolt: () => {},
     hit: (v) => tone('sine', 950, 900, 0.09, 0.4, v),

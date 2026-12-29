@@ -23,7 +23,13 @@ const SLIDERS = [
 ];
 const BASE = { ...DEFAULTS, sens: 1, fov: 75, behind: 4.5, bot: 'normal' };
 const tune = { ...BASE };
-try { Object.assign(tune, JSON.parse(localStorage.getItem('duality-tuning') || '{}')); } catch {}
+try {
+  const saved = JSON.parse(localStorage.getItem('duality-tuning') || '{}');
+  if ('accel' in saved && saved.speed === 10) delete saved.speed; // older saves kept every value, even the old default speed
+  Object.assign(tune, saved);
+} catch {}
+/** Only what differs from the defaults is kept, so new defaults reach everyone. */
+const save = () => { try { localStorage.setItem('duality-tuning', JSON.stringify(Object.fromEntries(Object.entries(tune).filter(([k, v]) => v !== BASE[k])))); } catch {} };
 
 const nav = buildNav(), sound = createSound();
 // Online: net.duel runs the match. The host is player 0, as in a match against the bot, and the guest is player 1.
@@ -196,6 +202,16 @@ function cycle(by) {
   const have = WEAPON_KEYS.filter((k) => me().owned[k] && me().ammo[k]), i = have.indexOf(pick ?? me().weapon);
   if (have.length) pick = have[(i + by + have.length) % have.length];
 }
+/** Mouse wheel: in to first person, out to third and further back. */
+function dolly(by) {
+  const [near, far] = [1.5, 10];
+  if (!third) { if (by > 0) { third = true; tune.behind = near; } }
+  else if (by < 0 && tune.behind <= near) third = false;
+  else tune.behind = Math.max(near, Math.min(far, Math.round(tune.behind * (by > 0 ? 1.25 : 0.8) * 2) / 2));
+  save();
+  showTuning();
+}
+let nextGate = 0; // touch has one fire button, so there it places the two portals in turn
 const input = createInput(canvas, { jump: $('jump'), fire: $('fire') }, {
   active: () => playing,
   onLook(dx, dy) {
@@ -204,11 +220,11 @@ const input = createInput(canvas, { jump: $('jump'), fire: $('fire') }, {
     look(me().s, -dx * k, -dy * k);
     look(prev[ME], -dx * k, -dy * k); // turn both snapshots so looking never waits for a tick
   },
-  onWheel: cycle,
+  onWheel: dolly,
   onKey(code) {
     if (code === 'KeyV') third = !third;
     if (code === 'KeyQ') cycle(1);
-    if (/^Digit[1-6]$/.test(code)) pick = WEAPON_KEYS[code[5] - 1];
+    if (/^Digit[1-7]$/.test(code)) pick = WEAPON_KEYS[code[5] - 1];
     if (code === 'Enter') toggleFull();
     if (code === 'KeyP' || code === 'Escape') pause();
   },
@@ -236,7 +252,7 @@ function showTuning() {
   $('anywhere').checked = tune.jumpAnywhere;
   $('skill').value = tune.bot;
 }
-function changed() { try { localStorage.setItem('duality-tuning', JSON.stringify(tune)); } catch {} showTuning(); if (net?.role === 'host') net.link.tell({ type: 'rules', rules: { ...tune } }); }
+function changed() { save(); showTuning(); if (net?.role === 'host') net.link.tell({ type: 'rules', rules: { ...tune } }); }
 for (const [k] of SLIDERS) $('t-' + k).addEventListener('input', (e) => { tune[k] = +e.target.value; changed(); });
 $('anywhere').addEventListener('change', (e) => { tune.jumpAnywhere = e.target.checked; changed(); });
 $('skill').addEventListener('change', (e) => { tune.bot = e.target.value; changed(); newMatch(); });
@@ -277,10 +293,14 @@ function react(e) {
   const ear = { eye: eye(me().s), up: me().s.up, fwd: me().s.fwd }, mine = e.who === ME;
   const at = e.pos ?? (mine || e.who === undefined ? null : eye(w.players[e.who].s));
   if (e.type === 'start') { begin(); say('Fight!'); return; }
-  if (e.type === 'spawn' || e.type === 'portal') prev[e.who] = snap(w.players[e.who]);
+  if (e.type === 'spawn' || e.type === 'portal' || e.type === 'travel') prev[e.who] = snap(w.players[e.who]);
   view.show(e, w, { me: ME, third });
   const deep = e.ball ? 1.25 - e.ball * 0.14 : 1; // bigger plasma balls sound deeper and louder
-  if (e.type === 'shot') {
+  if (e.weapon === 'gate' && e.type === 'shot') {
+    sound.play(e.ok ? 'warp' : 'dud', at, ear, 1, e.gate ? 0.85 : 1.15);
+    if (mine && e.ok) nextGate = 1 - e.gate;
+    if (mine && !e.ok) say('No room for a portal there', 1);
+  } else if (e.type === 'shot') {
     sound.play(e.weapon, at, ear, e.ball ? 0.7 + e.ball * 0.15 : 1, deep);
     if (mine && e.ball === WEAPONS.plasma.balls.length) sound.play('recharge', null, ear);
   } else if (e.type === 'explode' && e.ball) sound.play('fizz', at, ear, 0.4 + e.ball * 0.2, deep);
@@ -296,7 +316,7 @@ function react(e) {
     sound.play(mine ? 'death' : 'kill', null, ear);
     say(e.who === e.by ? (mine ? 'You blew yourself up' : `${them()} went up in smoke`) : mine ? `${them()} fragged you` : `${e.head ? 'Headshot! ' : ''}You fragged ${them().toLowerCase()}`);
   } else if (e.type === 'spawn') { if (mine) pick = null; sound.play('spawn', at, ear); }
-  else if (e.type === 'portal') { if (mine) warp = 1; sound.play('portal', at, ear); }
+  else if (e.type === 'portal' || e.type === 'travel') { if (mine) warp = 1; sound.play('portal', at, ear); }
   else sound.play(e.type, at, ear);
 }
 
@@ -313,7 +333,7 @@ function hud(dt, cross) {
   for (const k of WEAPON_KEYS) {
     const el = $('g-' + k);
     el.className = `gun${p.owned[k] ? '' : ' none'}${p.weapon === k ? ' on' : ''}`;
-    el.lastChild.textContent = p.owned[k] ? p.ammo[k] : '–';
+    el.lastChild.textContent = p.owned[k] ? (WEAPONS[k].endless ? '∞' : p.ammo[k]) : '–';
   }
   $('score').hidden = w.players.length < 2;
   $('mine').textContent = p.frags;
@@ -331,6 +351,8 @@ function hud(dt, cross) {
   const { balls, recharge } = WEAPONS.plasma, spent = p.balls >= balls.length ? Math.ceil((p.rest / recharge) * balls.length) : p.balls;
   balls.forEach((_, i) => $('balls').children[i].classList.toggle('used', p.balls >= balls.length ? i >= balls.length - spent : i < spent));
   $('balls').classList.toggle('wait', p.balls >= balls.length);
+  $('gates').style.visibility = p.weapon === 'gate' && !p.dead ? 'visible' : 'hidden';
+  p.gates.forEach((g, i) => $('gates').children[i].classList.toggle('set', !!g));
   $('scope').style.opacity = zooming() ? 1 : 0;
   $('cross').style.transform = `translate(${cross[0]}px, ${cross[1]}px)`;
   $('cross').style.visibility = p.dead ? 'hidden' : '';
@@ -344,7 +366,8 @@ function advance(dt) {
   if (entering) { entering = false; react({ type: 'spawn', who: ME }); }
   while (bank >= TICK) {
     prev = w.players.map(snap);
-    const mine = { ...input.command(), weapon: pick };
+    const mine = { ...input.command(), alt: input.zoom(), weapon: pick };
+    if (mine.fire && nextGate && document.body.classList.contains('touch')) mine.alt = true;
     if (pick === me().weapon || !me().ammo[pick]) pick = null;
     const events = guest ? guest.step(mine, clock(), rules()) : net ? net.duel.step(mine, tune) : stepGame(w, w.players.map((p) => (p.id === ME ? mine : bot(w, p, TICK))), TICK, tune);
     for (const e of events) react(e);

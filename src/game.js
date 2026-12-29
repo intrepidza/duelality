@@ -3,8 +3,8 @@
 // Online, the player who joined runs this too, to show their own moves before the host confirms them. Their copy
 // sets w.me, which makes it a guess: it moves and pushes that one player, but never decides damage or pickups.
 import { add, mul, dot, len, cross, norm, flat } from './vec.js';
-import { field, normal, raycast, surfacePoint, atPortal, portalExit, PICKUPS, SPAWNS } from './arena.js';
-import { spawn, step, look, eye, feet, viewDir, knock, DEFAULTS, CENTRE } from './sim.js';
+import { field, normal, project, raycast, surfacePoint, atPortal, portalExit, padPoint, portalPoint, PADS, PAD_RADIUS, BOOSTS, PORTALS, PORTAL_RADIUS, PICKUPS, SPAWNS } from './arena.js';
+import { spawn, step, look, eye, feet, viewDir, knock, DEFAULTS, CENTRE, GATE_RADIUS } from './sim.js';
 
 // refire in seconds, spread in radians, damage per bullet or pellet
 export const WEAPONS = {
@@ -18,6 +18,8 @@ export const WEAPONS = {
     name: 'Plasma gun', damage: 50, refire: 0.28, speed: 32, splash: 2.75, recharge: 2, start: 0, pickup: 20, max: 60,
     balls: [{ radius: 0.13, damage: 14, splash: 0.9 }, { radius: 0.2, damage: 22, splash: 1.4 }, { radius: 0.3, damage: 34, splash: 2 }, { radius: 0.44, damage: 50, splash: 2.75 }],
   },
+  // Harmless. Fire places your first portal and the second button your second. Never runs out.
+  gate: { name: 'Portal gun', refire: 0.4, endless: true, start: 1, max: 1 },
 };
 export const WEAPON_KEYS = Object.keys(WEAPONS);
 export const MAX_HEALTH = 100;
@@ -41,14 +43,14 @@ const loadout = () => ({
   health: MAX_HEALTH, weapon: 'machine', cool: 0, dead: 0,
   balls: 0, rest: 0, // plasma balls fired since the last recharge, and seconds until they are back
   ammo: Object.fromEntries(WEAPON_KEYS.map((k) => [k, WEAPONS[k].start])),
-  owned: Object.fromEntries(WEAPON_KEYS.map((k) => [k, k === 'machine'])),
+  owned: Object.fromEntries(WEAPON_KEYS.map((k) => [k, k === 'machine' || k === 'gate'])),
 });
 
 /** The seed also picks each player's character, never the same one for both. */
 export function createGame(names, seed = 1) {
   const n = CHARACTERS.length, first = seed % n, skip = 1 + (Math.floor(seed / n) % (n - 1));
   const w = { time: 0, seed, rockets: [], grenades: [], events: [], players: [], pickups: PICKUPS.map((p) => ({ ...p, pos: surfacePoint(p), wait: 0 })) };
-  names.forEach((name, id) => w.players.push({ id, name, look: CHARACTERS[(first + id * skip) % n], frags: 0, shots: 0, s: spawn(SPAWNS[id ? 5 : 0]), ...loadout() }));
+  names.forEach((name, id) => w.players.push({ id, name, look: CHARACTERS[(first + id * skip) % n], frags: 0, shots: 0, gates: [null, null], s: spawn(SPAWNS[id ? 5 : 0]), ...loadout() }));
   return w;
 }
 
@@ -109,6 +111,18 @@ function shootRay(w, from, dir, shooter, seen) {
 export function canSee(a, b) {
   const d = add(b, a, -1), l = len(d);
   return raycast(a, mul(d, 1 / l), l) >= l - 0.05;
+}
+
+const FIXTURES = [...[...PADS, ...BOOSTS].map((p) => [padPoint(p), PAD_RADIUS]), ...PORTALS.map((_, i) => [portalPoint(i), PORTAL_RADIUS])];
+/** Put portal i where the player is looking. It flies past people, and won't overlap a pad, a wall portal or its own partner. */
+function placeGate(w, p, i) {
+  p.cool = WEAPONS.gate.refire;
+  p.shots++;
+  const from = eye(p.s), { to, via } = shootRay({ players: [] }, from, viewDir(p.s), p), at = project(to), other = p.gates[1 - i];
+  const clear = (spot, r) => len(add(at, spot, -1)) > r + GATE_RADIUS;
+  const ok = FIXTURES.every(([spot, r]) => clear(spot, r)) && (!other || clear(other, GATE_RADIUS + 0.2));
+  if (ok) { p.gates = p.gates.map((g, k) => (k === i ? at : g)); if (p.s.gate === i) p.s.gate = -1; }
+  w.events.push({ type: 'shot', who: p.id, weapon: 'gate', from, gate: i, ok, paths: [{ to, hit: null, via }] });
 }
 
 function fire(w, p, seen) {
@@ -237,7 +251,7 @@ function act(w, p, cmd, dt, tune) {
     if (len(fwd) > 0.01) p.s.fwd = norm(fwd);
     p.s.pitch = cmd.pitch;
   } else if (cmd.yaw || (cmd.pitch && !cmd.aim)) look(p.s, cmd.yaw || 0, cmd.pitch || 0);
-  const moved = step(p.s, cmd, dt, tune);
+  const moved = step(p.s, cmd, dt, tune, p.gates);
   if (moved) w.events.push({ type: moved, who: p.id });
 
   p.cool = Math.max(0, p.cool - dt);
@@ -246,13 +260,14 @@ function act(w, p, cmd, dt, tune) {
   if (cmd.weapon) selectWeapon(p, cmd.weapon);
   if (!p.ammo[p.weapon]) selectWeapon(p, ['rocket', 'plasma', 'shotgun', 'sniper', 'grenade', 'machine'].find((k) => p.owned[k] && p.ammo[k]));
   const charged = p.weapon !== 'plasma' || p.balls < WEAPONS.plasma.balls.length;
-  if (cmd.fire && charged && p.cool <= 0 && p.ammo[p.weapon]) fire(w, p, cmd.seen);
+  if (p.weapon === 'gate') { if ((cmd.fire || cmd.alt) && p.cool <= 0) placeGate(w, p, cmd.alt ? 1 : 0); }
+  else if (cmd.fire && charged && p.cool <= 0 && p.ammo[p.weapon]) fire(w, p, cmd.seen);
   if (p.dead || guessing(w)) return;
   for (const item of w.pickups) if (!item.wait && len(add(feet(p.s), item.pos, -1)) < PICKUP_REACH) collect(w, p, item);
 }
 
 /**
- * Advance one tick. cmds[id]: { forward, right, jump, fire, weapon?, yaw?, pitch? }, or { aim, pitch, turns } to face
+ * Advance one tick. cmds[id]: { forward, right, jump, fire, alt?, weapon?, yaw?, pitch? }, or { aim, pitch, turns } to face
  * an absolute way. Online it can also be a list: none if a command is late, two to catch up.
  */
 export function stepGame(w, cmds, dt, tune = DEFAULTS) {

@@ -1,9 +1,9 @@
-// The six guns, in detail. Guns point along -z with the grip at the origin; the left hand holds each at REACH in gladiators.js.
+// The seven guns, in detail. Guns point along -z with the grip at the origin; the left hand holds each at REACH in gladiators.js.
 import * as THREE from 'three';
 import { merge } from './mesh.js';
 
 // The rocket in flight is made here too, from the same parts and metals: gunsmith(...)('rocketShot').
-export const GUN_COLOURS = { machine: '#ffd23c', rocket: '#ff5a2c', grenade: '#7ed957', sniper: '#b48cff', shotgun: '#8fd0ff', plasma: '#ff4fb8' };
+export const GUN_COLOURS = { machine: '#ffd23c', rocket: '#ff5a2c', grenade: '#7ed957', sniper: '#b48cff', shotgun: '#8fd0ff', plasma: '#ff4fb8', gate: '#2fe6b0' };
 const PI = Math.PI, V = (x, y, z) => new THREE.Vector3(x, y, z);
 
 /** Collects parts by material, for one rigid piece. */
@@ -225,6 +225,29 @@ const build = {
     }
     k.slab('black', [[-0.165, -0.01], [-0.29, -0.012], [-0.3, -0.03], [-0.285, -0.05], [-0.17, -0.045]], 0.05, 0, 0.008);
     return { body: k, muzzle: 0.5 };
+  },
+
+  // A smooth white shell round a glowing core, with three prongs that turn as each portal leaves.
+  gate() {
+    const k = kit(), claw = kit(), y = 0.04;
+    k.handle();
+    k.slab('dark', [[0.13, -0.015], [0.13, 0.03], [-0.2, 0.03], [-0.2, -0.03], [0.09, -0.035]], 0.06, 0, 0.008);
+    k.turned('white', [[0.2, 0.0], [0.198, 0.0216], [0.135, 0.0403], [0.11, 0.0526], [0.08, 0.0576], [0.0, 0.0562], [-0.05, 0.049], [-0.055, 0.0432]], 0, y, 30);
+    k.turned('white', [[-0.155, 0.0418], [-0.16, 0.049], [-0.2, 0.0518], [-0.25, 0.0475], [-0.262, 0.0403], [-0.262, 0.0324]], 0, y, 30);
+    k.turned('black', [[0.03, 0.0572], [0.032, 0.0598], [0.048, 0.0598], [0.05, 0.0572]], 0, y, 30); k.turned('glow', [[0.062, 0.058], [0.064, 0.0598], [0.072, 0.0598], [0.074, 0.058]], 0, y, 30);
+    // the core shows between the two halves of the shell
+    k.turned('glow', [[-0.055, 0.0216], [-0.155, 0.0216]], 0, y, 20); for (const z of [-0.075, -0.105, -0.135]) k.hoop('steel', 0.03, 0.006, 0, y, z);
+    for (let i = 0; i < 4; i++) { const a = PI / 4 + (i * PI) / 2; k.box('gun', 0.012, 0.012, 0.11, Math.cos(a) * 0.042, y + Math.sin(a) * 0.042, -0.105, [0, 0, a]); }
+    k.turned('dark', [[-0.3, 0], [-0.3, 0.032], [-0.262, 0.044]], 0, y, 24); k.turned('hot', [[-0.302, 0], [-0.302, 0.02]], 0, y, 18); k.hoop('glow', 0.026, 0.004, 0, y, -0.302);
+    k.pipe('black', [[-0.05, 0.02, 0.1], [-0.07, 0.005, 0.03], [-0.07, 0.005, -0.12], [-0.055, 0.02, -0.21]], 0.008); k.pipe('black', [[0.05, 0.02, 0.1], [0.07, 0.005, 0.03], [0.07, 0.005, -0.12], [0.055, 0.02, -0.21]], 0.008);
+    k.box('dark', 0.03, 0.012, 0.05, 0, y + 0.06, 0.0); k.box('glow', 0.016, 0.004, 0.036, 0, y + 0.067, 0.0);
+    claw.turned('gun', [[-0.285, 0.046], [-0.285, 0.06], [-0.262, 0.062], [-0.262, 0.046]], 0, 0, 26);
+    for (let i = 0; i < 3; i++) {
+      const a = PI / 2 + (i / 3) * PI * 2, at = (r, z) => [Math.cos(a) * r, Math.sin(a) * r, z];
+      claw.pipe('white', [at(0.05, -0.27), at(0.07, -0.32), at(0.074, -0.37), at(0.06, -0.42)], 0.009); claw.pipe('dark', [at(0.06, -0.42), at(0.049, -0.44), at(0.036, -0.45)], 0.0065);
+      claw.put('glow', new THREE.SphereGeometry(0.009, 10, 8), ...at(0.039, -0.452));
+    }
+    return { body: k, spin: claw, axis: y, step: (PI * 2) / 3, muzzle: 0.46 };
   },
 };
 

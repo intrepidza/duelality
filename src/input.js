@@ -27,7 +27,13 @@ export function createInput(canvas, buttons, { active, onLook, onKey, onWheel })
     if (e.button === 2) mouse.zoom = false;
   });
   canvas.addEventListener('contextmenu', (e) => e.preventDefault());
-  addEventListener('wheel', (e) => { if (active() && e.deltaY) onWheel(Math.sign(e.deltaY)); }, { passive: true });
+  // A mouse wheel notch is one step. Trackpads send many small moves, which add up to one.
+  let rolled = 0;
+  addEventListener('wheel', (e) => {
+    if (!active() || !e.deltaY) return;
+    rolled = (rolled * e.deltaY < 0 ? 0 : rolled) + (e.deltaMode ? 100 * Math.sign(e.deltaY) : e.deltaY);
+    if (Math.abs(rolled) >= 50) { onWheel(Math.sign(rolled)); rolled = 0; }
+  }, { passive: true });
 
   document.addEventListener('mousemove', (e) => {
     if (active() && document.pointerLockElement === canvas) onLook(e.movementX, e.movementY);

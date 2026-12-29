@@ -7,11 +7,12 @@ export const TICK = 1 / 125;
 // Body measurements at size 1, in metres above the feet.
 export const EYE = 1.6;
 const MAX_RISE = 14; // caps rocket jumps
+export const GATE_RADIUS = 1.3; // of a portal placed with the portal gun
 export const CENTRE = 0.9; // body centre above the feet; pad flips turn around it
 
 // Metres and seconds. Quake 3's own values at 32 units to the metre.
 export const DEFAULTS = {
-  speed: 10, accel: 10, airAccel: 1, friction: 6, stopSpeed: 3,
+  speed: 15, accel: 10, airAccel: 1, friction: 6, stopSpeed: 3,
   gravity: 25, jump: 8.4, padSpeed: 30, maxSpeed: 28,
   boostSpeed: 22, boostLift: 9, // forward pads: along the pad's direction, and off the surface
   wallBoost: 0.2, // extra run speed on walls: 0.2 is 20% faster
@@ -31,6 +32,7 @@ export const spawn = ([x, z, side] = SPAWNS[0]) => ({
   held: false, pressed: 99, landed: 99, // jump key down? seconds since it was pressed, and since landing
   size: DEFAULTS.size,
   portal: -1, // portal you came out of, ignored until stepped off
+  gate: -1, // portal-gun portal you came out of, ignored until stepped off
   turns: 0, // times a portal or respawn has turned you round
   pad: -1, // pad last used, ignored until stepped off
 });
@@ -45,6 +47,9 @@ function turnUp(s, target, maxAngle) {
   s.up = norm(rot(s.up, axis, ang));
   s.fwd = norm(flat(rot(s.fwd, axis, ang), s.up));
 }
+
+/** Hitting a curve at full speed can outrun the smooth turn. Turn further, just enough to keep your eyes out of the wall. */
+function clearEyes(s) { for (let i = 0; i < 80 && field(eye(s)) < 0.3; i++) turnUp(s, normal(s.pos), 0.04); }
 
 export function look(s, yaw, pitch) {
   s.fwd = norm(flat(rot(s.fwd, s.up, yaw), s.up));
@@ -99,8 +104,33 @@ function touchedPortal(s) {
   return PORTALS.findIndex(([x]) => x * s.pos[0] > 0 && Math.abs(s.pos[0]) > 30 && Math.hypot(s.pos[1], s.pos[2]) < PORTAL_RADIUS);
 }
 
-/** Advance one tick. cmd: { forward, right: -1..1, jump: bool }. Returns 'jump', 'double', 'pad', 'boost', 'portal', 'land' or null. */
-export function step(s, cmd, dt, t = DEFAULTS) {
+/** Which of a player's own two portals they are at, if both are placed. */
+function touchedGate(s, gates) {
+  if (!gates?.[0] || !gates[1]) return -1;
+  const over = (g) => { const n = normal(g), d = add(s.pos, g, -1), h = dot(d, n); return h > -1 && h < 6 && len(flat(d, n)) < GATE_RADIUS; };
+  // One you just came out of stays off until you step off it sideways, so landing back on it doesn't send you round again.
+  if (s.gate >= 0 && !over(gates[s.gate])) s.gate = -1;
+  return field(s.pos) > 0.6 ? -1 : gates.findIndex((g, i) => i !== s.gate && over(g) && len(add(s.pos, g, -1)) < GATE_RADIUS + 0.6);
+}
+
+/** Go in at one portal and out of its partner, the shortest turn round from one surface to the other. Falling in throws you out as fast. */
+function throughGate(s, from, to) {
+  const a = normal(from), b = normal(to), c = Math.max(-1, Math.min(1, dot(a, b)));
+  const axis = c < -0.999 ? norm(flat(s.fwd, a)) : norm(cross(a, b));
+  const turn = (v) => (c > 0.9999 ? v : rot(v, axis, Math.acos(c)));
+  const speed = s.mode === 'air' ? Math.min(MAX_RISE, Math.abs(dot(s.vel, a))) : 0;
+  const pos = project(add(to, turn(flat(add(s.pos, from, -1), a))), 5), n = normal(pos);
+  const along = flat(s.vel, a);
+  s.vel = add(mul(norm(flat(turn(along), n)), len(s.mode === 'air' ? along : s.vel)), n, speed);
+  s.fwd = norm(flat(turn(s.fwd), n));
+  s.up = n;
+  s.pos = s.mode === 'air' ? add(pos, n, 0.05) : pos;
+  s.turns++;
+}
+
+/** Advance one tick. cmd: { forward, right: -1..1, jump: bool }. gates: this player's two portal-gun portals, if any.
+ * Returns 'jump', 'double', 'pad', 'boost', 'portal', 'travel', 'land' or null. */
+export function step(s, cmd, dt, t = DEFAULTS, gates = null) {
   let event = null;
   s.pressed = cmd.jump && !s.held ? 0 : s.pressed + dt;
   s.held = cmd.jump;
@@ -117,6 +147,7 @@ export function step(s, cmd, dt, t = DEFAULTS) {
       s.mode = 'ground';
       s.target = null;
       s.landed = 0;
+      clearEyes(s);
       event = 'land';
     }
     return event;
@@ -173,6 +204,7 @@ export function step(s, cmd, dt, t = DEFAULTS) {
   const v = len(s.vel);
   if (v > t.maxSpeed) s.vel = mul(s.vel, t.maxSpeed / v);
   turnUp(s, n, Math.acos(Math.max(-1, Math.min(1, dot(s.up, n)))) * (1 - Math.exp(-18 * dt)));
+  clearEyes(s);
 
   const portal = touchedPortal(s);
   if (portal < 0) s.portal = -1;
@@ -181,6 +213,13 @@ export function step(s, cmd, dt, t = DEFAULTS) {
     s.portal = 1 - portal;
     s.turns++;
     return 'portal';
+  }
+
+  const gate = touchedGate(s, gates);
+  if (gate >= 0) {
+    throughGate(s, gates[gate], gates[1 - gate]);
+    s.gate = 1 - gate;
+    return 'travel';
   }
 
   const pad = touchedPad(s);

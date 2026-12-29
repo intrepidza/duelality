@@ -438,7 +438,7 @@ function limb(upper, lower, l1, l2, target, pole, sign) {
   lower.rotation.set(sign * Math.acos(clamp(u.dot(f), -1, 1)), 0, 0);
 }
 const STANCE = { gridiron: 1.15, pugil: 1.05, cannonball: 1.35, slipstream: 0.95, centurion: 1.05 };
-const REACH = { machine: 0.27, rocket: 0.24, sniper: 0.25, grenade: 0.22, shotgun: 0.3, plasma: 0.22 }; // how far along each gun the left hand holds
+const REACH = { machine: 0.27, rocket: 0.24, sniper: 0.25, grenade: 0.22, shotgun: 0.3, plasma: 0.22, gate: 0.24 }; // how far along each gun the left hand holds
 
 /** speed in m/s; way: [right, back] direction of travel seen from the character; pitch: aim, up is positive. */
 export function pose(g, time, dt, { speed = 0, way = [0, -1], grounded = true, pitch = 0, weapon = 'machine' }) {

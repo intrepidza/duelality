@@ -27,8 +27,8 @@ test('running is 20% faster on walls and back to normal on the roof', () => {
     if (surfaceOf(n) === 'Wall') wall = Math.max(wall, len(s.vel));
     if (n[1] < -0.999) { for (let j = 0; j < 125; j++) { step(s, { ...idle, forward: 1 }, TICK); if (normal(s.pos)[1] > -0.8) break; roof = len(s.vel); } }
   }
-  assert.ok(Math.abs(wall - 12) < 0.1, `wall ${wall}`);
-  assert.ok(Math.abs(roof - 10) < 0.3, `roof ${roof}`);
+  assert.ok(Math.abs(wall - DEFAULTS.speed * 1.2) < 0.1, `wall ${wall}`);
+  assert.ok(Math.abs(roof - DEFAULTS.speed) < 0.8, `roof ${roof}`);
 });
 
 test('every gun and health pickup, and every spawn, is on flat red or blue', () => {
@@ -204,8 +204,8 @@ test('plasma: each ball hurts more than the last, and other guns work while it r
   run(w, [{ ...shoot, weapon: 'machine' }, idle], 0.5);
   assert.ok(a.ammo.machine < 100);
 });
-test('the machine gun is never a pickup, and every other gun has one on the floor and one on the roof', () => {
-  for (const k of Object.keys(WEAPONS)) assert.deepEqual(PICKUPS.filter((p) => p.kind === k).map((p) => p.side), k === 'machine' ? [] : [-1, 1], k);
+test('the machine gun and portal gun are never pickups, and every other gun has one on the floor and one on the roof', () => {
+  for (const k of Object.keys(WEAPONS)) assert.deepEqual(PICKUPS.filter((p) => p.kind === k).map((p) => p.side), ['machine', 'gate'].includes(k) ? [] : [-1, 1], k);
 });
 test('walls stop bullets', () => {
   const w = createGame(['A', 'B']); w.pickups = [];
