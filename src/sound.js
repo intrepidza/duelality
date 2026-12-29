@@ -5,7 +5,7 @@ import { add, cross, dot, len } from './vec.js';
 const RECORDED = {
   machine: [['machine'], 0.5, 0.06], rocket: [['rocket'], 0.75, 0.04], grenade: [['grenade'], 0.75, 0.05], sniper: [['sniper'], 0.85, 0.03, ['land', 0.7, 0.6]],
   explode: [['explode1', 'explode2'], 1, 0.08], bounce: [['bounce'], 0.45, 0.12], bolt: [['bolt'], 0.3, 0.03], gun: [['gun'], 0.45, 0.04],
-  shotgun: [['shotgun'], 0.95, 0.04], plasma: [['plasma'], 0.6, 0.03], fizz: [['fizz'], 0.7, 0.06], recharge: [['recharge'], 0.35, 0], spawn: [['spawn'], 0.25, 0.02], portal: [['portal'], 0.4, 0.01], warp: [['warp'], 0.45, 0.08],
+  shotgun: [['shotgun'], 0.95, 0.04], reload: [['reload'], 0.55, 0.02], plasma: [['plasma'], 0.6, 0.03], fizz: [['fizz'], 0.7, 0.06], recharge: [['recharge'], 0.35, 0], spawn: [['spawn'], 0.25, 0.02], portal: [['portal'], 0.4, 0.01], warp: [['warp'], 0.45, 0.08],
   // A clear ring on top, so a hit is never missed. A headshot rings higher and louder.
   hit: [['hit'], 0.85, 0.05, ['ping', 0.3, 0.7]], head: [['head'], 1, 0.02, ['ping', 0.75, 1]],
   jump: [['jump'], 0.25, 0.08], double: [['jet'], 0.5, 0.05], land: [['land'], 0.3, 0.1], pad: [['pad'], 0.45, 0.03], boost: [['boost'], 0.5, 0.04],

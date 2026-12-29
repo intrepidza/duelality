@@ -367,6 +367,16 @@ function cryOut(q, at, ear) {
 }
 
 const CRITICAL = 25; // below this much health, a red border shows
+/** The shotgun's reload is heard after its latest shot, and snaps shut just as the gun is ready. */
+const reloads = [];
+function reloadSoon(who) {
+  clearTimeout(reloads[who]);
+  const match = w;
+  reloads[who] = setTimeout(() => {
+    const p = w.players[who], ear = me()?.s;
+    if (w === match && p && ear && !p.dead && p.weapon === 'shotgun') sound.play('reload', who === ME ? null : eye(p.s), { eye: eye(ear), up: ear.up, fwd: ear.fwd });
+  }, (WEAPONS.shotgun.reload - 0.54) * 1000);
+}
 let markFor = 0, redness = 0, burn = 0, newsFor = 0, warp = 0;
 const say = (text, seconds = 2) => { $('news').textContent = text; newsFor = seconds; };
 
@@ -387,6 +397,7 @@ function react(e) {
   } else if (e.type === 'shot') {
     sound.play(e.weapon, at, ear, e.ball ? 0.7 + e.ball * 0.15 : 1, deep);
     if (mine && e.ball === WEAPONS.plasma.balls.length) sound.play('recharge', null, ear);
+    if (e.weapon === 'shotgun') reloadSoon(e.who);
   } else if (e.type === 'explode' && e.ball) sound.play('fizz', at, ear, 0.4 + e.ball * 0.2, deep);
   else if (e.type === 'bounce') sound.play('bounce', at, ear, Math.min(1, e.speed / 9));
   else if (e.type === 'warp') { for (const p of [e.from, e.pos]) sound.play('warp', p, ear); }
