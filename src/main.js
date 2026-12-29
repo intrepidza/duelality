@@ -5,7 +5,7 @@ import { createSound } from './sound.js';
 import { createMusic, TRACKS } from './music.js';
 import { createBot } from './bot.js';
 import { buildNav } from './nav.js';
-import { createMatch, stepMatch, goalText, MATCH, LIMITS } from './match.js';
+import { createMatch, stepMatch, goalText, cleanName, MATCH, LIMITS } from './match.js';
 import { createGame, WEAPONS, WEAPON_KEYS } from './game.js';
 import { look, eye, surfaceOf, TICK, DEFAULTS } from './sim.js';
 import { normal, NORTH, EAST } from './arena.js';
@@ -45,7 +45,18 @@ let ME = 0, net = null, connecting = false, room = null, matches = 0;
 let w, bot, prev, entering = true, pick = null, playing = false, third = true, locked = false, bank = 0;
 const snap = (p) => ({ eye: eye(p.s), up: p.s.up, fwd: p.s.fwd, pitch: p.s.pitch });
 const me = () => w.players[ME];
-const them = () => (net ? 'Your friend' : 'The bot');
+// Your name, kept in this browser and sent only to a friend you play.
+let myName = '';
+try { myName = cleanName(localStorage.getItem('duality-name')); } catch {}
+const theirName = () => net?.name || (net ? 'Friend' : 'Bot');
+const them = (starts = true) => net?.name || (net ? (starts ? 'Your friend' : 'your friend') : starts ? 'The bot' : 'the bot');
+/** Write both names into the match, and on the screen. */
+function nameAll() {
+  w.players[ME].name = myName || 'Player';
+  if (w.players[1 - ME]) w.players[1 - ME].name = net ? net.name || 'Player' : 'Bot';
+  $('myLabel').textContent = myName || 'You';
+  $('themLabel').textContent = theirName();
+}
 const rules = () => net?.rules ?? tune;
 function newMatch() {
   if (net?.role === 'guest') return;
@@ -58,6 +69,7 @@ function newMatch() {
   begin();
 }
 function begin() {
+  nameAll();
   prev = w.players.map(snap);
   bank = 0;
   pick = null;
@@ -118,7 +130,7 @@ function status(text) { $('netline').textContent = text; }
 function showNet() {
   document.body.classList.toggle('guest', net?.role === 'guest');
   document.body.classList.toggle('online', !!net);
-  $('themLabel').textContent = net ? 'Friend' : 'Bot';
+  nameAll();
   $('invite').hidden = !!room || !!net || !!joining;
   $('room').hidden = !room || !!net;
   $('leave').hidden = !room && !net;
@@ -140,11 +152,12 @@ function hosting(link) {
   if (net) dropped(''); // the same friend, back after reloading
   const mine = (net = { role: 'host', link });
   newMatch();
-  link.tell({ type: 'welcome', rules: { ...tune } });
+  link.tell({ type: 'welcome', rules: { ...tune }, name: myName });
   status('Your friend is in the match.');
   say('Your friend joined', 3);
   showNet();
-  return { onMessage: (t) => { if (net === mine) mine.duel.receive(t, clock()); }, onClose: () => { if (net === mine) dropped('Your friend left. The same link still works if they want to come back.'); } };
+  const onTell = (m) => { if (m.type === 'name' && net === mine) { mine.name = cleanName(m.name); nameAll(); } };
+  return { onTell, onMessage: (t) => { if (net === mine) mine.duel.receive(t, clock()); }, onClose: () => { if (net === mine) dropped('Your friend left. The same link still works if they want to come back.'); } };
 }
 async function join() {
   const code = joining;
@@ -158,8 +171,10 @@ async function join() {
       onTell(m) {
         if (refused[m.type]) { status(refused[m.type]); link.close(); }
         if (m.type === 'rules') mine.rules = { ...DEFAULTS, ...m.rules };
+        if (m.type === 'name' && mine) { mine.name = cleanName(m.name); nameAll(); }
         if (m.type !== 'welcome') return;
-        net = mine = { role: 'guest', link, duel: createGuest(link.send), rules: { ...DEFAULTS, ...m.rules } };
+        net = mine = { role: 'guest', link, duel: createGuest(link.send), rules: { ...DEFAULTS, ...m.rules }, name: cleanName(m.name) };
+        link.tell({ type: 'name', name: myName });
         net.duel.heard = clock();
         joining = null;
         ME = 1;
@@ -289,6 +304,14 @@ function changed() { save(); showTuning(); if (net?.role === 'host') net.link.te
 for (const [k] of SLIDERS) $('t-' + k).addEventListener('input', (e) => { tune[k] = +e.target.value; changed(); });
 $('anywhere').addEventListener('change', (e) => { tune.jumpAnywhere = e.target.checked; changed(); });
 $('skill').addEventListener('change', (e) => { tune.bot = e.target.value; changed(); newMatch(); });
+$('name').value = myName;
+$('name').addEventListener('input', (e) => {
+  myName = cleanName(e.target.value);
+  try { localStorage.setItem('duality-name', myName); } catch {}
+  nameAll();
+  net?.link.tell({ type: 'name', name: myName });
+});
+$('name').addEventListener('keydown', (e) => { if (e.key === 'Enter') e.target.blur(); });
 $('match-type').addEventListener('change', (e) => { tune.match = e.target.value; changed(); });
 $('goal').addEventListener('input', (e) => { tune[tune.match === 'time' ? 'minutes' : 'kills'] = +e.target.value; changed(); });
 $('reset').addEventListener('click', () => { const { bot, match, kills, minutes } = tune; Object.assign(tune, BASE, { bot, match, kills, minutes }); changed(); });
@@ -367,12 +390,13 @@ function react(e) {
   } else if (e.type === 'kill') {
     sound.play(mine ? 'death' : 'kill', null, ear);
     sound.voice(e.who, 'shout', mine ? null : at, ear, VOICE[w.players[e.who].look]);
-    say(e.who === e.by ? (mine ? 'You blew yourself up' : `${them()} went up in smoke`) : mine ? `${them()} fragged you` : `${e.head ? 'Headshot! ' : ''}You fragged ${them().toLowerCase()}`);
+    say(e.who === e.by ? (mine ? 'You blew yourself up' : `${them()} went up in smoke`) : mine ? `${them()} fragged you` : `${e.head ? 'Headshot! ' : ''}You fragged ${them(false)}`);
   } else if (e.type === 'spawn') { if (mine) pick = null; sound.play('spawn', at, ear); }
   else if (e.type === 'portal' || e.type === 'travel') { if (mine) warp = 1; sound.play('portal', at, ear); }
   else { if (mine && e.type === 'double') burn = 1; sound.play(e.type, at, ear); }
 }
 
+const safe = (t) => t.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`); // names come from other people
 /** The scoreboard, shown while Tab is held. Best score first. */
 function board() {
   $('board').hidden = !input.scores();
@@ -381,7 +405,7 @@ function board() {
   $('lag').hidden = !ping;
   $('board').caption.textContent = w.match ? goalText(w.match) : 'Scores';
   const rows = [...w.players].sort((a, b) => b.frags - a.frags || a.deaths - b.deaths);
-  $('board').tBodies[0].innerHTML = rows.map((q) => `<tr${q.id === ME ? ' class="me"' : ''}><td>${q.id === ME ? 'You' : net ? 'Friend' : 'Bot'}</td><td>${q.frags}</td><td>${q.deaths}</td>${ping ? `<td>${q.id === ME ? '' : `${ping} ms`}</td>` : ''}</tr>`).join('');
+  $('board').tBodies[0].innerHTML = rows.map((q) => `<tr${q.id === ME ? ' class="me"' : ''}><td>${safe(q.id === ME ? myName || 'You' : theirName())}</td><td>${q.frags}</td><td>${q.deaths}</td>${ping ? `<td>${q.id === ME ? '' : `${ping} ms`}</td>` : ''}</tr>`).join('');
 }
 
 let counted = 0;
@@ -401,7 +425,7 @@ function matchHud() {
     $('match-title').textContent = phase === 'warmup' ? 'Warm-up' : m.winner === ME ? 'You won' : `${them()} won`;
     $('match-score').textContent = phase === 'over' ? `${p.frags} – ${foe?.frags ?? 0}` : '';
     $('match-goal').textContent = `${phase === 'over' ? 'Next: ' : ''}${goalText(m)}`;
-    $('match-ask').textContent = p.ready ? 'You’re ready. Waiting for your friend' : phase === 'over' ? `${press} for a rematch` : `${press} when you’re ready`;
+    $('match-ask').textContent = p.ready ? `You’re ready. Waiting for ${them(false)}` : phase === 'over' ? `${press} for a rematch` : `${press} when you’re ready`;
   }
   $('count').hidden = !count;
   $('count-n').textContent = count || '';

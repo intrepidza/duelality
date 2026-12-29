@@ -87,7 +87,8 @@ small{font-size:15px}
 #full{background:none;border:2px solid var(--ink);flex:none}#full:hover{background:#fff}#full[hidden]{display:none}
 #invite,#copy{background:var(--roof);color:#fff;width:100%}#invite:hover,#copy:hover{background:#1b7f86}
 #room{display:grid;gap:8px}#room label{grid-template-columns:1fr;gap:4px}
-#link{font:inherit;font-weight:600;color:inherit;background:#fff;border:2px solid var(--ink);border-radius:6px;min-height:44px;padding:0 10px;width:100%}
+#who{grid-template-columns:1fr;gap:4px}#score small{max-width:9em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:block}#board td:first-child{overflow-wrap:anywhere}#match strong{overflow-wrap:anywhere}
+#link,#name{font:inherit;font-weight:600;color:inherit;background:#fff;border:2px solid var(--ink);border-radius:6px;min-height:44px;padding:0 10px;width:100%}
 #netline:empty{display:none}#netline{font-weight:600}
 #leave{background:none;color:var(--roof);font-size:18px;min-height:44px;padding:0;text-decoration:underline;justify-self:start}
 .online .solo,.guest .rule,.guest #restart,.guest #reset{display:none}
@@ -136,7 +137,7 @@ small{font-size:15px}
   <div id="match" class="panel" hidden><strong id="match-title"></strong><b id="match-score"></b><span id="match-goal"></span><mark id="match-ask"></mark></div>
   <div id="count" hidden><b id="count-n"></b><span id="count-ask"></span></div>
   <div id="compass" aria-label="Compass"><div id="tape"></div><b id="heading"></b></div>
-  <div class="panel" id="score"><div><small>You</small><b id="mine">0</b><em id="me-ready" hidden>Ready</em></div><b id="clock"></b><div class="bot"><small id="themLabel">Bot</small><b id="theirs">0</b><em id="foe-ready" hidden>Ready</em></div><small id="ping"></small></div>
+  <div class="panel" id="score"><div><small id="myLabel">You</small><b id="mine">0</b><em id="me-ready" hidden>Ready</em></div><b id="clock"></b><div class="bot"><small id="themLabel">Bot</small><b id="theirs">0</b><em id="foe-ready" hidden>Ready</em></div><small id="ping"></small></div>
   <table class="panel" id="board" hidden><caption>Scores</caption><thead><tr><th>Player</th><th>Frags</th><th>Deaths</th><th id="lag">Ping</th></tr></thead><tbody></tbody></table>
   <div class="panel" id="vitals"><small>Health</small><b id="health">100</b><div id="track"><div id="bar"></div></div></div>
   <div id="guns"></div>
@@ -151,6 +152,7 @@ small{font-size:15px}
 <main id="menu">
   <h1>Duelality</h1>
   <p>Hunt the bot, or a friend, across floor, walls and roof. You run 20% faster on walls, yellow pads throw you to the opposite side, green pads throw you forward, and the blue portals link the two far ends, for you and your shots. Everyone also carries a portal gun: place two portals on any surface and only you can travel between them. To rocket jump, look down, jump and fire a rocket at your feet. It costs some health, and carries you across to the opposite side. Guns and health lie on the red floor and blue roof.</p>
+  <label for="name" id="who">Your name<input id="name" type="text" maxlength="20" autocomplete="nickname" spellcheck="false" placeholder="Shown to your friend and on the scores"></label>
   <button id="start" disabled>Building arena…</button>
   <fieldset class="rule" id="type"><legend>Match type</legend>
     <select id="match-type" aria-label="Match type"><option value="kills">First to a number of kills</option><option value="time">Most kills in a set time</option></select>

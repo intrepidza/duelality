@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createGame, hurt } from '../src/game.js';
-import { createMatch, stepMatch, goalText } from '../src/match.js';
+import { createMatch, stepMatch, goalText, cleanName } from '../src/match.js';
 import { createHost, createGuest } from '../src/duel.js';
 import { TICK, DEFAULTS } from '../src/sim.js';
 
@@ -67,4 +67,7 @@ test('a guest readies up through a connection that loses messages, and sees the 
   w.players[1].health = 1; hurt(w, w.players[1], w.players[0], 50, [0, 0, 0]); run(0.5);
   assert.equal(guest.w.match.phase, 'over'); assert.equal(guest.w.match.winner, 0);
   assert.deepEqual(log.filter((e) => ['go', 'over'].includes(e.type)).map((e) => e.type), ['go', 'over']);
+});
+test('names are one line, without invisible characters, and at most 20 long', () => {
+  assert.equal(cleanName('  Ann \n\u202e\u0000 Lee '), 'Ann Lee'); assert.equal(cleanName('x'.repeat(50)).length, 20); assert.equal(cleanName(null), ''); assert.equal(cleanName({}), '[object Object]');
 });

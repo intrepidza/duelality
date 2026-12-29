@@ -6,6 +6,8 @@ export const TYPES = { kills: 'First to a number of kills', time: 'Most kills in
 /** What a new player starts with, and how far each can be set. */
 export const MATCH = { match: 'kills', kills: 10, minutes: 5 };
 export const LIMITS = { kills: [1, 50], minutes: [1, 30] };
+/** A typed or received name, made safe to show: one line, no invisible characters, at most 20 long. */
+export const cleanName = (v) => [...String(v ?? '').normalize('NFC').replace(/[\p{C}\p{Zl}\p{Zp}]/gu, '').replace(/\s+/g, ' ').trim()].slice(0, 20).join('').trim();
 const COUNTDOWN = 5, SHOW_RESULT = 4; // seconds. Everyone stands still while the result shows
 
 export const goalText = (m) => (m.type === 'kills' ? `First to ${m.kills} ${m.kills === 1 ? 'kill' : 'kills'}` : `Most kills in ${m.minutes} ${m.minutes === 1 ? 'minute' : 'minutes'}`);
