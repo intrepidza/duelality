@@ -27,7 +27,7 @@ export const DEFAULTS = {
 export const spawn = ([x, z, side] = SPAWNS[0]) => ({
   pos: surfacePoint({ x, z, side }), vel: [0, 0, 0], up: [0, -side, 0], fwd: norm([-x, 0, -z]), pitch: 0,
   mode: 'ground', // ground | air | flip (crossing after a jump pad)
-  target: null, // up direction being flipped to. In the air: up on the side a rocket jump left, which it must not leave
+  target: null, // up direction being flipped to. In the air: up on the surface a rocket jump left
   doubled: false, // second jump used since last on a surface?
   held: false, pressed: 99, landed: 99, // jump key down? seconds since it was pressed, and since landing
   size: DEFAULTS.size,
@@ -62,7 +62,7 @@ export const eye = (s) => add(s.pos, s.up, (s.mode === 'flip' ? EYE - CENTRE : E
 export const feet = (s) => (s.mode === 'flip' ? add(s.pos, s.up, -CENTRE * s.size) : s.pos);
 export const viewDir = (s) => add(mul(s.fwd, Math.cos(s.pitch)), s.up, Math.sin(s.pitch));
 
-/** Push a player. Enough lift throws them into the air, but never far enough to change sides. */
+/** Push a player. Enough lift throws them into the air. Only their own rocket gets a higher maxRise, and can carry them to another side. */
 export function knock(s, push, maxRise = MAX_RISE) {
   if (s.mode === 'flip') return;
   const lift = dot(push, s.up);
@@ -73,7 +73,7 @@ export function knock(s, push, maxRise = MAX_RISE) {
   s.vel = add(s.vel, push);
   const rise = dot(s.vel, s.up);
   if (rise > maxRise) s.vel = add(s.vel, s.up, maxRise - rise);
-  if (maxRise > MAX_RISE && s.mode === 'air' && Math.abs(s.up[1]) > 0.7) s.target = [0, Math.sign(s.up[1]), 0];
+  if (maxRise > MAX_RISE && s.mode === 'air') s.target ??= [...s.up];
 }
 
 /** Run speed: the full boost on walls, easing in over the curves. */
@@ -192,10 +192,19 @@ export function step(s, cmd, dt, t = DEFAULTS, gates = null) {
   if (s.mode === 'air') {
     // Gravity follows the nearest surface, but may only swing gradually: a jump can't swap floor for roof.
     if (dot(n, s.up) < 0.2) n = s.up;
-    // A rocket jump is pulled straight back while it rises, so passing a wall can't carry it on round to the other side.
+    // A rocket jump is pulled straight back while it rises. Once the body is nearer the opposite side, or past its
+    // peak and nearer another surface, gravity switches and it turns over to land there, as from a jump pad.
     const home = s.target ?? s.up, rising = !!s.target && dot(s.vel, home) > 0.5;
+    if (s.target) {
+      const middle = add(s.pos, s.up, CENTRE * s.size), near = normal(middle);
+      if (dot(near, home) < (rising ? -0.5 : 0.2)) {
+        s.pos = middle;
+        s.target = near;
+        s.mode = 'flip';
+        return null;
+      }
+    }
     if (rising) n = home;
-    else if (s.target && dot(n, home) < 0) n = norm(add(n, home, 0.35 - dot(n, home)));
     // A press just before touchdown is saved for the hop, so it never uses up the second jump.
     const rise = dot(s.vel, n), landing = rise < 0 && field(s.pos) < -rise * t.hopEarly;
     if (s.pressed === 0 && !s.doubled && !landing && t.doubleJump && (t.jumpAnywhere || surfaceOf(n) === 'Floor')) {
@@ -233,7 +242,7 @@ export function step(s, cmd, dt, t = DEFAULTS, gates = null) {
   const portal = touchedPortal(s);
   if (portal < 0) s.portal = -1;
   else if (portal !== s.portal) {
-    for (const k of ['pos', 'vel', 'up', 'fwd']) s[k] = throughPortal(s[k]);
+    for (const k of ['pos', 'vel', 'up', 'fwd', 'target']) if (s[k]) s[k] = throughPortal(s[k]);
     s.portal = 1 - portal;
     s.turns++;
     return 'portal';

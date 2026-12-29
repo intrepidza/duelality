@@ -222,46 +222,43 @@ test('walls stop bullets', () => {
   run(w, [shoot, idle], 1);
   assert.equal(w.players[1].health, 100);
 });
-test('rocket jumps go higher than a jump but always return to the same side', () => {
+const rocketJump = (at, jump, pitch = -1.4, late = 2) => {
+  const w = createGame(['A']), a = w.players[0]; w.pickups = [];
+  place(a, ...at); give(a, 'rocket', 5); a.s.pitch = pitch;
+  const seen = { a, top: 0, flipped: false };
+  for (let i = 0; i < 700; i++) {
+    stepGame(w, [{ ...idle, jump: jump && i < 3, fire: i === late }], TICK);
+    seen.flipped ||= a.s.mode === 'flip';
+    if (!seen.flipped) seen.top = Math.max(seen.top, 7 - Math.abs(a.s.pos[1]));
+    if (i > 40 && a.s.mode === 'ground') break;
+  }
+  seen.on = surfaceOf(normal(a.s.pos));
+  return seen;
+};
+test('a rocket jump lands on the opposite side, standing upright there, and a rocket without a jump does not', () => {
   for (const side of [-1, 1]) {
-    const w = createGame(['A']), a = w.players[0]; w.pickups = [];
-    place(a, 10, 7, side, [0, 0, 1]);
-    let top = 0;
-    for (let shot = 0; shot < 3; shot++) {
-      Object.assign(a, { weapon: 'rocket', health: 100, cool: 0 }); a.owned.rocket = true; a.ammo.rocket = 9; a.s.pitch = -1.5;
-      run(w, [{ ...shoot, jump: true }], 0.75, () => { if (a.s.mode === 'air') top = Math.max(top, 7 - Math.abs(a.s.pos[1])); assert.ok(field(a.s.pos) > -0.05); });
-    }
-    run(w, [idle], 3);
-    assert.ok(top > 6, `height ${top}`);
-    assert.equal(surfaceOf(normal(a.s.pos)), side < 0 ? 'Floor' : 'Roof');
+    const at = [10, 7, side, [0, 0, 1]], there = side < 0 ? 'Roof' : 'Floor';
+    const across = rocketJump(at, true), stay = rocketJump(at, false);
+    assert.equal(across.on, there); assert.ok(across.flipped);
+    assert.ok(across.a.s.up[1] * side > 0.9, `${across.a.s.up}`);
+    assert.notEqual(stay.on, there); assert.ok(!stay.flipped && stay.top > 4, `${stay.top}`);
   }
 });
-test('a rocket jump goes over twice as high as a double jump, for about a fifth of your health, also from a wall', () => {
-  const leap = (at, rocket) => {
-    const w = createGame(['A']), a = w.players[0]; w.pickups = [];
-    if (at) place(a, ...at); else { place(a, 14, 14, -1, [1, 0, 0]); for (let i = 0; i < 400 && Math.abs(normal(a.s.pos)[1]) > 0.1; i++) stepGame(w, [{ ...idle, forward: 1 }], TICK); a.s.vel = [0, 0, 0]; }
-    give(a, 'rocket', 5); a.s.pitch = -1.5;
-    const n = normal(a.s.pos), from = a.s.pos; let top = 0, second = false;
-    for (let i = 0; i < 200; i++) {
-      const jump = i < 3 || (!rocket && !second && i > 38 && (second = true));
-      stepGame(w, [{ ...idle, jump, fire: rocket && i === 2 }], TICK);
-      top = Math.max(top, a.s.pos.reduce((q, v, k) => q + (v - from[k]) * n[k], 0));
-    }
-    return [top, a.health];
-  };
-  const [double] = leap([10, 7, -1, [0, 0, 1]], false), [high, health] = leap([10, 7, -1, [0, 0, 1]], true);
-  assert.ok(double > 2 && high > 2 * double, `${high} against ${double}`);
-  assert.ok(health >= 70 && health <= 85, `${health}`);
-  assert.ok(leap(null, true)[0] > 5);
+test('a rocket jump still gets across with the rocket up to 0.15 seconds after the jump', () => {
+  for (const late of [0, 6, 12, 18]) assert.equal(rocketJump([10, 7, -1, [0, 0, 1]], true, -1.35, late).on, 'Roof', `${late}`);
 });
-test('a rocket jump beside a wall never ends on the opposite side, unless it lands on a yellow pad', () => {
-  for (const side of [-1, 1]) for (const z of [-11, 11]) for (const x of [-24, 24]) for (const way of [[1, 0, 0], [0, 0, 1], [-1, 0, 0], [0, 0, -1]]) {
-    const w = createGame(['A']), a = w.players[0]; w.pickups = [];
-    place(a, x, z, side, way); give(a, 'rocket', 5); a.s.pitch = -1.4;
-    let pad = false;
-    for (let i = 0; i < 400; i++) { stepGame(w, [{ ...idle, jump: i < 3, fire: i === 2 }], TICK); pad ||= a.s.mode === 'flip'; if (i > 40 && a.s.mode === 'ground') break; }
-    assert.ok(pad || normal(a.s.pos)[1] * -side > -0.7, `${[x, z, side, way]}: ${normal(a.s.pos)}`);
-  }
+test('a rocket jump costs about a fifth of your health', () => {
+  const { a } = rocketJump([10, 7, -1, [0, 0, 1]], true);
+  assert.ok(a.health >= 70 && a.health <= 85, `${a.health}`);
+});
+test('a rocket jump from a wall lands on the floor or roof', () => {
+  const w = createGame(['A']), a = w.players[0]; w.pickups = [];
+  place(a, 14, 14, -1, [1, 0, 0]);
+  for (let i = 0; i < 400 && Math.abs(normal(a.s.pos)[1]) > 0.1; i++) stepGame(w, [{ ...idle, forward: 1 }], TICK);
+  assert.equal(surfaceOf(normal(a.s.pos)), 'Wall');
+  a.s.vel = [0, 0, 0]; give(a, 'rocket', 5); a.s.pitch = -1.5;
+  for (let i = 0; i < 700; i++) { stepGame(w, [{ ...idle, jump: i < 3, fire: i === 2 }], TICK); if (i > 40 && a.s.mode === 'ground') break; }
+  assert.notEqual(surfaceOf(normal(a.s.pos)), 'Wall');
 });
 test('picking up a gun adds it without putting it in your hands', () => {
   const w = createGame(['A']), a = w.players[0], item = w.pickups.find((p) => p.kind === 'rocket');
