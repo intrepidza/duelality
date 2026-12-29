@@ -6,7 +6,7 @@ import { createMusic, TRACKS } from './music.js';
 import { createBot } from './bot.js';
 import { buildNav } from './nav.js';
 import { createMatch, stepMatch, goalText, cleanName, MATCH, LIMITS } from './match.js';
-import { createGame, WEAPONS, WEAPON_KEYS } from './game.js';
+import { createGame, stepGame, WEAPONS, WEAPON_KEYS } from './game.js';
 import { look, eye, surfaceOf, TICK, DEFAULTS } from './sim.js';
 import { normal, NORTH, EAST } from './arena.js';
 import { add, mul, dot, cross, len } from './vec.js';
@@ -292,7 +292,8 @@ async function toggleFull() {
 document.addEventListener('fullscreenchange', () => { $('full').textContent = document.fullscreenElement ? 'Leave full screen' : 'Full screen'; });
 $('full').hidden = !document.fullscreenEnabled;
 $('full').addEventListener('click', (e) => { e.currentTarget.blur(); toggleFull(); });
-$('start').addEventListener('click', (e) => { play(e); if (joining) join(); });
+const go = (e) => { play(e); if (joining) join(); };
+$('start').addEventListener('click', go);
 $('pause').addEventListener('click', pause);
 $('ready').addEventListener('click', () => (readied = true));
 $('restart').addEventListener('click', () => { newMatch(); if (!net) $('start').textContent = 'Play'; });
@@ -528,16 +529,19 @@ function advance(dt) {
 }
 // Watching a replay. It takes the place of your match, which waits; during a 1v1 it is not offered.
 const minutes = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
-function openFilm(f, title) {
+function putOn(f) {
   held = { w, prev, ME, bank, entering, third };
   film = f;
   w = f.w; ME = 0; third = true; rolling = true; entering = false;
+  fromHere();
+  watchPlayer(0);
+}
+function openFilm(f, title) {
+  putOn(f);
   document.body.classList.add('playing', 'watching');
   $('film-title').textContent = title;
   $('film-seek').max = f.length;
   startAudio();
-  fromHere();
-  watchPlayer(0);
   $('film-play').focus();
 }
 /** Forget what was still showing from the moment before. */
@@ -576,7 +580,7 @@ $('film-view').addEventListener('click', () => (third = !third));
 $('film-close').addEventListener('click', closeFilm);
 $('film').addEventListener('click', (e) => { if (film && e.detail && e.target.tagName === 'BUTTON') $('film-play').focus(); }); // so Space plays and pauses after a click
 addEventListener('keydown', (e) => {
-  if (!film || e.ctrlKey || e.metaKey || e.altKey || e.target.tagName === 'SELECT' || (e.code === 'Space' && e.target.tagName === 'BUTTON')) return;
+  if (!film || intro || e.ctrlKey || e.metaKey || e.altKey || e.target.tagName === 'SELECT' || (e.code === 'Space' && e.target.tagName === 'BUTTON')) return;
   const act = { Space: toggleFilm, ArrowLeft: () => seekFilm(film.time - 5), ArrowRight: () => seekFilm(film.time + 5), KeyV: () => (third = !third), KeyC: () => watchPlayer((ME + 1) % w.players.length), KeyF: toggleFull, Escape: closeFilm }[e.code];
   if (!act) return;
   e.preventDefault();
@@ -638,6 +642,68 @@ $('replays-back').addEventListener('click', () => showReplays(false));
 $('replays-more').addEventListener('click', () => list(true));
 replays.send(); // any left from last time
 
+// The title screen: the latest replay plays over and over behind the logo, until a click brings up the menu.
+const testing = new URLSearchParams(location.search).get('test');
+let intro = testing === null || testing === 'title';
+const CUT = 10, REST = 2; // seconds on one player before showing the other, and on the last moment before starting over
+let onScreen = 0, ended = 0;
+/** Two bots fighting for as long as anyone watches, shown when there is no replay. Has what the title needs of a replay. */
+function botShow() {
+  const show = createGame(['Bot', 'Bot'], 1 + Math.floor(Math.random() * 1e6)), minds = show.players.map(() => createBot(nav, 'hard'));
+  return {
+    w: show, length: 0, time: 0, over: false,
+    advance(dt, tell) {
+      const n = Math.ceil(dt / TICK);
+      for (let i = 0; i < n; i++) for (const e of stepGame(show, show.players.map((p, k) => minds[k](show, p, dt / n)), dt / n)) tell(e);
+    },
+  };
+}
+function showIntro(f, title = '') {
+  closeFilm();
+  putOn(f);
+  onScreen = ended = 0;
+  $('title-film').textContent = title;
+  document.body.classList.add('rolling');
+}
+async function startIntro() {
+  const slow = setTimeout(() => { if (intro && !film) showIntro(botShow()); }, 4000);
+  const { rows: found } = await replays.newest();
+  for (const r of found.slice(0, 5)) { // one made by another version can't be played, so try the next
+    if (!intro) break;
+    try {
+      const f = openReplay(await unpack(await replays.load(r.id)));
+      if (intro) showIntro(f, `Replay: ${f.w.players.map((p) => p.name).join(' v ')}`);
+      break;
+    } catch (e) { console.warn('Replay not shown', e); }
+  }
+  clearTimeout(slow);
+  if (intro && !film) showIntro(botShow());
+}
+function runIntro(dt) {
+  if (film.over) { if ((ended += dt) > REST) { ended = 0; seekFilm(0); } return; }
+  film.advance(dt, react);
+  if ((onScreen += dt) > CUT) { onScreen = 0; watchPlayer((ME + 1) % w.players.length); }
+}
+function endIntro() {
+  intro = false;
+  closeFilm();
+  document.body.classList.remove('title', 'rolling');
+}
+function toMenu() {
+  endIntro();
+  startAudio(); // the first click, so the music may start
+  $('start').focus();
+}
+$('title-play').addEventListener('click', (e) => { e.stopPropagation(); if (joining) { endIntro(); go(e); } else toMenu(); });
+$('title-menu').addEventListener('click', (e) => { e.stopPropagation(); toMenu(); });
+$('title').addEventListener('click', () => { if (!joining && !$('title-play').disabled) toMenu(); }); // anywhere will do, unless there is a choice
+addEventListener('keydown', (e) => {
+  if (!intro || e.repeat || !['Enter', 'Space'].includes(e.code) || e.target.tagName === 'BUTTON') return;
+  e.preventDefault();
+  $('title-play').click();
+});
+if (intro) startIntro(); else endIntro();
+
 // An online match never stops for one player's menu.
 const running = () => !film && (!!net || (playing && !connecting));
 let time = 0;
@@ -646,7 +712,7 @@ function draw(dt) {
   if (film) {
     const poses = w.players.map(snap), moving = rolling || film.over ? dt * (film.over ? 1 : pace) : 0;
     sound.rockets(rolling && !film.over ? w.rockets.filter((r) => !r.ball) : [], poses[ME]);
-    hud(moving, view.render(w, poses, time, moving, { me: ME, third, behind: tune.behind, fov: tune.fov }));
+    hud(moving, view.render(w, poses, time, moving, { me: ME, third, behind: intro ? 5 : tune.behind, fov: tune.fov }));
     filmBar();
     return;
   }
@@ -663,7 +729,7 @@ let last = performance.now();
 function frame(now) {
   const dt = Math.min((now - last) / 1000, 0.1);
   last = now;
-  if (film) { if (rolling) film.advance(dt * pace, react); } else if (running()) advance(dt);
+  if (film && intro) runIntro(dt); else if (film) { if (rolling) film.advance(dt * pace, react); } else if (running()) advance(dt);
   if (!document.hidden) draw(dt);
 }
 function loop(now) { frame(now); requestAnimationFrame(loop); }
@@ -672,6 +738,8 @@ const ticker = new Worker(URL.createObjectURL(new Blob(['setInterval(() => postM
 ticker.onmessage = () => { if (document.hidden && net) frame(performance.now()); };
 $('start').disabled = false;
 $('start').textContent = joining ? 'Join your friend' : 'Play';
-const testing = new URLSearchParams(location.search).get('test');
-if (testing !== null) window.game = { react, get film() { return film; }, get w() { return w; }, get net() { return net; }, get ME() { return ME; }, sound, music, tick(n) { for (let i = 0; i < n; i++) advance(TICK); }, draw, sync() { prev = w.players.map(snap); }, set third(v) { third = v; }, get playing() { return playing; } };
-if (testing === null || testing === 'live') requestAnimationFrame(loop);
+$('title-play').disabled = false;
+$('title-play').textContent = joining ? 'Join your friend' : 'Click to play';
+$('title-menu').hidden = !joining;
+if (testing !== null) window.game = { react, get film() { return film; }, get w() { return w; }, get net() { return net; }, get ME() { return ME; }, sound, music, tick(n) { for (let i = 0; i < n; i++) advance(TICK); }, draw, sync() { prev = w.players.map(snap); }, set third(v) { third = v; }, get playing() { return playing; }, get intro() { return intro; } };
+if (testing === null || testing === 'live' || testing === 'title') requestAnimationFrame(loop);
