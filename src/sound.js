@@ -11,6 +11,7 @@ const RECORDED = {
   jump: [['jump'], 0.25, 0.08], double: [['jet'], 0.5, 0.05], land: [['land'], 0.3, 0.1], pad: [['pad'], 0.45, 0.03], boost: [['boost'], 0.5, 0.04],
   // Voices, louder the worse it gets.
   grunt: [['grunt1', 'grunt2'], 0.4, 0.05], pain: [['pain1', 'pain2'], 0.62, 0.05], cry: [['cry1', 'cry2'], 0.85, 0.04], shout: [['shout1', 'shout2'], 1, 0.03],
+  count: [['ping'], 0.45, 0], go: [['ping'], 0.8, 0],
   hurt: [['hurt'], 0.4, 0.08], health: [['health'], 0.4, 0], kill: [['kill'], 0.6, 0], death: [['death'], 0.4, 0.02], gate: [['gate'], 0.5, 0.02], dud: [['dud'], 0.35, 0.03],
 };
 const FILES = [...new Set(Object.values(RECORDED).flatMap(([f, , , also]) => (also ? [...f, also[0]] : f))), 'motor'];

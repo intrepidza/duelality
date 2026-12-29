@@ -5,7 +5,8 @@ import { createSound } from './sound.js';
 import { createMusic, TRACKS } from './music.js';
 import { createBot } from './bot.js';
 import { buildNav } from './nav.js';
-import { createGame, stepGame, WEAPONS, WEAPON_KEYS } from './game.js';
+import { createMatch, stepMatch, goalText, MATCH, LIMITS } from './match.js';
+import { createGame, WEAPONS, WEAPON_KEYS } from './game.js';
 import { look, eye, surfaceOf, TICK, DEFAULTS } from './sim.js';
 import { normal, NORTH, EAST } from './arena.js';
 import { add, mul, dot, cross, len } from './vec.js';
@@ -22,7 +23,7 @@ const SLIDERS = [
   ['padSpeed', 'Pad speed', 12, 60, 1, ' m/s'], ['sens', 'Look sensitivity', 0.2, 4, 0.1, ''], ['fov', 'Field of view', 60, 100, 1, '°'], ['behind', 'Third-person distance', 1.5, 10, 0.5, ' m'],
   ['size', 'Character size', 1, 2, 0.1, '×'],
 ];
-const BASE = { ...DEFAULTS, sens: 1, fov: 90, behind: 3, bot: 'normal' };
+const BASE = { ...DEFAULTS, sens: 1, fov: 90, behind: 3, bot: 'normal', ...MATCH };
 const GUN_KEYS = { Digit2: 'machine', KeyE: 'rocket', KeyR: 'sniper', KeyQ: 'grenade', KeyX: 'shotgun', KeyC: 'plasma', KeyZ: 'gate' };
 const SAVE = 2; // saves from before this lose their camera distance, which the wheel used to leave wherever it stopped
 const tune = { ...BASE };
@@ -51,6 +52,8 @@ function newMatch() {
   const alone = !net && tune.bot === 'off';
   w = createGame(alone ? ['You'] : ['You', 'Rival'], 1 + Math.floor(Math.random() * 1e6));
   bot = alone || net ? null : createBot(nav, tune.bot);
+  if (!alone) w.match = createMatch();
+  if (bot) w.players[1].bot = true;
   if (net) { net.duel = createHost(w, ++matches, net.link.send); net.duel.heard = clock(); }
   begin();
 }
@@ -234,6 +237,7 @@ function dolly(by) {
   save();
   showTuning();
 }
+let readied = false; // pressed ready since the last tick?
 let nextGate = 0; // touch has one fire button, so there it places the two portals in turn
 const input = createInput(canvas, { jump: $('jump'), fire: $('fire') }, {
   active: () => playing,
@@ -248,6 +252,7 @@ const input = createInput(canvas, { jump: $('jump'), fire: $('fire') }, {
     if (code === 'KeyV') third = !third;
     if (GUN_KEYS[code]) pick = GUN_KEYS[code];
     if (code === 'KeyF') toggleFull();
+    if (code === 'F1') readied = true;
     if (code === 'KeyP' || code === 'Escape') pause();
   },
 });
@@ -265,6 +270,7 @@ $('full').hidden = !document.fullscreenEnabled;
 $('full').addEventListener('click', (e) => { e.currentTarget.blur(); toggleFull(); });
 $('start').addEventListener('click', (e) => { play(e); if (joining) join(); });
 $('pause').addEventListener('click', pause);
+$('ready').addEventListener('click', () => (readied = true));
 $('restart').addEventListener('click', () => { newMatch(); if (!net) $('start').textContent = 'Play'; });
 
 // Tuning
@@ -273,12 +279,19 @@ function showTuning() {
   for (const [k, , , , , unit, as = (v) => v] of SLIDERS) { $('t-' + k).value = tune[k]; $('o-' + k).textContent = as(tune[k]) + unit; }
   $('anywhere').checked = tune.jumpAnywhere;
   $('skill').value = tune.bot;
+  $('match-type').value = tune.match;
+  const k = tune.match === 'time' ? 'minutes' : 'kills', [min, max] = LIMITS[k];
+  Object.assign($('goal'), { min, max, value: tune[k] });
+  $('goal-label').textContent = k === 'kills' ? 'Kills to win' : 'Match length';
+  $('o-goal').textContent = k === 'kills' ? tune.kills : `${tune.minutes} min`;
 }
 function changed() { save(); showTuning(); if (net?.role === 'host') net.link.tell({ type: 'rules', rules: { ...tune } }); }
 for (const [k] of SLIDERS) $('t-' + k).addEventListener('input', (e) => { tune[k] = +e.target.value; changed(); });
 $('anywhere').addEventListener('change', (e) => { tune.jumpAnywhere = e.target.checked; changed(); });
 $('skill').addEventListener('change', (e) => { tune.bot = e.target.value; changed(); newMatch(); });
-$('reset').addEventListener('click', () => { Object.assign(tune, BASE, { bot: tune.bot }); changed(); });
+$('match-type').addEventListener('change', (e) => { tune.match = e.target.value; changed(); });
+$('goal').addEventListener('input', (e) => { tune[tune.match === 'time' ? 'minutes' : 'kills'] = +e.target.value; changed(); });
+$('reset').addEventListener('click', () => { const { bot, match, kills, minutes } = tune; Object.assign(tune, BASE, { bot, match, kills, minutes }); changed(); });
 showTuning();
 if (self !== top) $('friends').hidden = true; // pages shown inside another site can't make direct connections
 showNet();
@@ -327,7 +340,10 @@ const say = (text, seconds = 2) => { $('news').textContent = text; newsFor = sec
 function react(e) {
   const ear = { eye: eye(me().s), up: me().s.up, fwd: me().s.fwd }, mine = e.who === ME;
   const at = e.pos ?? (mine || e.who === undefined ? null : eye(w.players[e.who].s));
-  if (e.type === 'start') { begin(); view.clear(); say('Fight!'); return; }
+  if (e.type === 'start') { begin(); view.clear(); say('Warm up', 1.5); return; }
+  if (e.type === 'go') { view.clear(); pick = null; sound.play('go', null, ear, 1, 1.25); say('Fight!', 1.5); return; }
+  if (e.type === 'sudden') { sound.play('go', null, ear); say('Level! Next kill wins', 3); return; }
+  if (e.type === 'over') { sound.play('go', null, ear, 1, e.winner === ME ? 1.25 : 0.6); say('', 0); return; }
   if (e.type === 'spawn' || e.type === 'portal' || e.type === 'travel') prev[e.who] = snap(w.players[e.who]);
   view.show(e, w, { me: ME, third });
   const deep = e.ball ? 1.25 - e.ball * 0.14 : 1; // bigger plasma balls sound deeper and louder
@@ -363,11 +379,41 @@ function board() {
   if (!input.scores()) return;
   const ping = net?.duel.ping;
   $('lag').hidden = !ping;
+  $('board').caption.textContent = w.match ? goalText(w.match) : 'Scores';
   const rows = [...w.players].sort((a, b) => b.frags - a.frags || a.deaths - b.deaths);
   $('board').tBodies[0].innerHTML = rows.map((q) => `<tr${q.id === ME ? ' class="me"' : ''}><td>${q.id === ME ? 'You' : net ? 'Friend' : 'Bot'}</td><td>${q.frags}</td><td>${q.deaths}</td>${ping ? `<td>${q.id === ME ? '' : `${ping} ms`}</td>` : ''}</tr>`).join('');
 }
 
+let counted = 0;
+/** Where the match stands: who is ready, the countdown, the clock and the result. */
+function matchHud() {
+  const m = w.match, p = me(), foe = w.players[1 - ME], phase = m?.phase, touch = document.body.classList.contains('touch');
+  const press = touch ? 'Tap Ready' : 'Press F1', waiting = phase === 'warmup' || phase === 'over', count = phase === 'countdown' ? Math.ceil(m.left) : 0;
+  $('clock').textContent = phase !== 'live' ? '' : m.type === 'kills' ? `First to ${m.kills}` : m.sudden ? 'Next kill wins' : `${Math.floor(Math.ceil(m.left) / 60)}:${String(Math.ceil(m.left) % 60).padStart(2, '0')}`;
+  $('clock').classList.toggle('late', phase === 'live' && m.type === 'time' && m.left <= 10);
+  $('me-ready').hidden = !(m && phase !== 'live' && p.ready);
+  $('foe-ready').hidden = !(m && phase !== 'live' && foe?.ready);
+  $('ready').hidden = !m || phase === 'live';
+  $('ready').textContent = p.ready ? 'Not ready' : 'Ready';
+  $('match').hidden = !waiting;
+  $('match').classList.toggle('done', phase === 'over' && m.left > 0); // then out of the way, in the corner
+  if (waiting) {
+    $('match-title').textContent = phase === 'warmup' ? 'Warm-up' : m.winner === ME ? 'You won' : `${them()} won`;
+    $('match-score').textContent = phase === 'over' ? `${p.frags} – ${foe?.frags ?? 0}` : '';
+    $('match-goal').textContent = `${phase === 'over' ? 'Next: ' : ''}${goalText(m)}`;
+    $('match-ask').textContent = p.ready ? 'You’re ready. Waiting for your friend' : phase === 'over' ? `${press} for a rematch` : `${press} when you’re ready`;
+  }
+  $('count').hidden = !count;
+  $('count-n').textContent = count || '';
+  $('count-ask').textContent = `${press} again to stop`;
+  if (count && count !== counted) sound.play('count', null, { eye: [0, 0, 0], up: [0, 1, 0], fwd: [0, 0, 1] }, 1, 0.8);
+  counted = count;
+  $('friend-goal').textContent = net?.role === 'guest' && m ? `Match type, set by your friend: ${goalText(m)}` : '';
+  $('goal-when').textContent = net?.role !== 'guest' && phase === 'live' ? 'Changes count from the next match.' : '';
+}
+
 function hud(dt, cross) {
+  matchHud();
   const p = me(), n = normal(p.s.pos);
   $('speed').textContent = len(p.s.vel).toFixed(1);
   $('surface').textContent = p.s.mode === 'flip' ? 'Flipping' : surfaceOf(n) === 'Wall' ? wallName(n, p.s.pos) : surfaceOf(n);
@@ -416,10 +462,11 @@ function advance(dt) {
   if (entering) { entering = false; react({ type: 'spawn', who: ME }); }
   while (bank >= TICK) {
     prev = w.players.map(snap);
-    const mine = { ...input.command(), alt: input.zoom(), weapon: pick };
+    const mine = { ...input.command(), alt: input.zoom(), weapon: pick, ready: readied };
+    readied = false;
     if (mine.fire && nextGate && document.body.classList.contains('touch')) mine.alt = true;
     if (pick === me().weapon || !me().ammo[pick]) pick = null;
-    const events = guest ? guest.step(mine, clock(), rules()) : net ? net.duel.step(mine, tune) : stepGame(w, w.players.map((p) => (p.id === ME ? mine : bot(w, p, TICK))), TICK, tune);
+    const events = guest ? guest.step(mine, clock(), rules()) : net ? net.duel.step(mine, tune) : stepMatch(w, w.players.map((p) => (p.id === ME ? mine : bot(w, p, TICK))), TICK, tune);
     for (const e of events) react(e);
     bank -= TICK;
   }

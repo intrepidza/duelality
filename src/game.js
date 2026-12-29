@@ -43,6 +43,8 @@ const BODY = { low: 0.4, high: 1.25, radius: 0.42 }, HEAD = { height: 1.62, radi
 export const ballRadius = (r) => WEAPONS.plasma.balls[r.ball - 1].radius * (1 + r.flown / WEAPONS.plasma.growth + (r.flown / 15) ** 2);
 
 const guessing = (w) => w.me !== undefined;
+/** While a result shows, everyone stands still and nothing hurts. */
+const frozen = (w) => w.match?.phase === 'over' && w.match.left > 0;
 const random = (w) => (w.seed = (w.seed * 16807) % 2147483647) / 2147483647;
 /** A number from 0 to 1 that depends only on which shot this is, so both computers scatter bullets alike. */
 const scatter = (p, k) => { const v = Math.sin(p.shots * 12.9898 + p.id * 78.233 + k * 37.719) * 43758.5453; return v - Math.floor(v); };
@@ -71,8 +73,16 @@ function respawn(w, p) {
   w.events.push({ type: 'spawn', who: p.id });
 }
 
+/** Everyone back to a spawn point with nothing carried over, and an empty arena. */
+export function freshStart(w) {
+  w.rockets = [];
+  w.grenades = [];
+  for (const item of w.pickups) item.wait = 0;
+  for (const p of w.players) { p.frags = p.deaths = 0; p.gates = [null, null]; respawn(w, p); }
+}
+
 export function hurt(w, target, by, amount, push, head = false, weapon = by.weapon) {
-  if (target.dead) return;
+  if (target.dead || frozen(w)) return;
   if (guessing(w) && target.id !== w.me) return;
   const jump = target === by && weapon === 'rocket';
   knock(target.s, push, jump ? (target.s.mode === 'ground' ? STANDING_RISE : JUMP_RISE) : undefined);
@@ -329,7 +339,7 @@ export function stepGame(w, cmds, dt, tune = DEFAULTS) {
       if (p.dead <= 0) respawn(w, p);
       continue;
     }
-    for (const cmd of [cmds[p.id] ?? []].flat()) if (!p.dead) act(w, p, cmd, dt, tune);
+    for (const cmd of [cmds[p.id] ?? []].flat()) if (!p.dead) act(w, p, frozen(w) ? { ...cmd, forward: 0, right: 0, jump: false, fire: false, alt: false, weapon: null } : cmd, dt, tune);
   }
   w.rockets = w.rockets.filter((r) => moveRocket(w, r, dt));
   w.grenades = w.grenades.filter((g) => moveGrenade(w, g, dt));

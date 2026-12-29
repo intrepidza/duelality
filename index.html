@@ -66,6 +66,18 @@ small{font-size:15px}
 #heading{position:absolute;left:0;right:0;bottom:4px;font-size:18px;line-height:1.1;color:var(--pad);font-variant-numeric:tabular-nums}
 #score{top:76px;left:50%;transform:translateX(-50%);display:flex;gap:22px;text-align:center}
 #score[hidden]{display:none}
+#score em{display:block;font-style:normal;font-size:15px;font-weight:800;color:#37d67a}#score em[hidden]{display:none}
+#clock{align-self:center;color:var(--pad);font-size:26px;white-space:nowrap}#clock:empty{display:none}#clock.late{color:#ff9a7a}
+#match{top:20px;left:20px;display:grid;justify-items:start;gap:6px;padding:14px 18px;max-width:calc(100vw - 32px)}
+#match.done{top:30%;left:50%;transform:translateX(-50%);justify-items:center;text-align:center;padding:16px 26px}
+.touch #match:not(.done){top:152px;left:12px}
+#match[hidden],#count[hidden]{display:none}
+#match strong{font-size:30px;font-weight:800;line-height:1}#match.done strong{font-size:52px;color:var(--pad)}
+#match-score{font-size:44px}#match-score:empty{display:none}
+#match mark{background:var(--pad);color:var(--ink);font-size:20px;font-weight:800;border-radius:6px;padding:4px 14px;margin-top:4px}
+#count{position:absolute;top:30%;left:0;right:0;text-align:center;font-weight:800;text-shadow:0 2px 0 var(--ink),0 0 14px var(--ink)}
+#count b{display:block;font-size:150px;line-height:1;color:var(--pad);font-variant-numeric:tabular-nums}
+#type{display:grid;gap:8px}#type small:empty,#friend-goal:empty{display:none}#friend-goal{font-weight:800}
 #ping{align-self:center}#ping:empty{display:none}
 #board{top:max(24%,152px);border-radius:0 0 8px 8px;left:50%;transform:translateX(-50%);width:min(520px,calc(100vw - 32px));padding:14px 22px 18px;border-spacing:0;font-size:24px;font-variant-numeric:tabular-nums}
 #board[hidden],#board [hidden]{display:none}#board caption{font-size:34px;font-weight:800;line-height:1;padding:16px 0 8px;background:#2a1511d9;border-radius:8px 8px 0 0}
@@ -102,13 +114,14 @@ small{font-size:15px}
 #pads button{position:fixed;touch-action:none;user-select:none;-webkit-user-select:none}
 #fire,#jump{width:88px;height:88px;border-radius:50%;padding:0}
 #fire{right:20px;bottom:180px;background:#ff7a52}#jump{right:20px;bottom:80px}
+#ready{left:12px;top:100px;min-height:44px}#ready[hidden]{display:none}
 #pause{right:12px;top:12px;font-size:16px;min-height:44px}
 .touch #place{display:none}
 .touch #vitals{left:12px;bottom:auto;top:12px;width:110px;padding:8px 12px}.touch #vitals b{font-size:30px}
 .touch #guns{bottom:12px}.touch .gun{width:auto;min-width:48px;padding:8px;min-height:52px}.touch .gun span,.touch .gun kbd{display:none}
 @media(max-width:1880px){.gun{width:94px;padding:6px 8px}.gun span{display:none}.gun b{grid-row:1/3}}
 @media(max-width:1500px){#vitals{width:130px}#place svg{display:none}#place{padding:10px 12px}}
-@media(max-width:640px){#compass{top:84px}#score{top:150px}body:not(.touch) #place{display:none}}
+@media(max-width:640px){body:not(.touch) #match:not(.done){top:auto;bottom:190px}#compass{top:84px}#score{top:150px}body:not(.touch) #place{display:none}}
 </style>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js"}}</script>
 </head>
@@ -120,8 +133,10 @@ small{font-size:15px}
   <div id="balls"><i></i><i></i><i></i><i></i></div>
   <div id="gates"><i></i><i></i></div>
   <div id="news" role="status"></div>
+  <div id="match" class="panel" hidden><strong id="match-title"></strong><b id="match-score"></b><span id="match-goal"></span><mark id="match-ask"></mark></div>
+  <div id="count" hidden><b id="count-n"></b><span id="count-ask"></span></div>
   <div id="compass" aria-label="Compass"><div id="tape"></div><b id="heading"></b></div>
-  <div class="panel" id="score"><div><small>You</small><b id="mine">0</b></div><div class="bot"><small id="themLabel">Bot</small><b id="theirs">0</b></div><small id="ping"></small></div>
+  <div class="panel" id="score"><div><small>You</small><b id="mine">0</b><em id="me-ready" hidden>Ready</em></div><b id="clock"></b><div class="bot"><small id="themLabel">Bot</small><b id="theirs">0</b><em id="foe-ready" hidden>Ready</em></div><small id="ping"></small></div>
   <table class="panel" id="board" hidden><caption>Scores</caption><thead><tr><th>Player</th><th>Frags</th><th>Deaths</th><th id="lag">Ping</th></tr></thead><tbody></tbody></table>
   <div class="panel" id="vitals"><small>Health</small><b id="health">100</b><div id="track"><div id="bar"></div></div></div>
   <div id="guns"></div>
@@ -132,11 +147,17 @@ small{font-size:15px}
   </div>
 </div>
 <div id="hint" role="status"></div>
-<div id="pads"><button id="fire">Fire</button><button id="jump">Jump</button><button id="pause">Pause</button></div>
+<div id="pads"><button id="fire">Fire</button><button id="jump">Jump</button><button id="pause">Pause</button><button id="ready" hidden>Ready</button></div>
 <main id="menu">
   <h1>Duelality</h1>
   <p>Hunt the bot, or a friend, across floor, walls and roof. You run 20% faster on walls, yellow pads throw you to the opposite side, green pads throw you forward, and the blue portals link the two far ends, for you and your shots. Everyone also carries a portal gun: place two portals on any surface and only you can travel between them. To rocket jump, look down, jump and fire a rocket at your feet. It costs some health, and carries you across to the opposite side. Guns and health lie on the red floor and blue roof.</p>
   <button id="start" disabled>Building arena…</button>
+  <fieldset class="rule" id="type"><legend>Match type</legend>
+    <select id="match-type" aria-label="Match type"><option value="kills">First to a number of kills</option><option value="time">Most kills in a set time</option></select>
+    <label for="goal"><span id="goal-label">Kills to win</span><output id="o-goal" for="goal"></output><input type="range" id="goal" step="1"></label>
+    <small id="goal-when"></small>
+  </fieldset>
+  <p id="friend-goal"></p>
   <button id="full">Full screen</button>
   <section id="friends">
     <button id="invite">Play a friend</button>
@@ -152,7 +173,7 @@ small{font-size:15px}
   <dl>
     <dt>W A S D</dt><dd>Move</dd><dt>Space</dt><dd>Jump. Press again in mid-air to fire your jump-jets, or just as you land to keep your speed</dd>
     <dt>Left click</dt><dd>Fire</dd><dt>Right click</dt><dd>Hold to zoom in, or place the second portal with the portal gun</dd>
-    <dt>2</dt><dd>Machine gun</dd><dt>E</dt><dd>Rocket launcher</dd><dt>R</dt><dd>Sniper rifle</dd><dt>Q</dt><dd>Grenade launcher</dd><dt>X</dt><dd>Shotgun</dd><dt>C</dt><dd>Plasma gun</dd><dt>Z</dt><dd>Portal gun</dd><dt>Wheel</dt><dd>Camera distance. All the way in is first person</dd><dt>V</dt><dd>First or third person</dd><dt>Tab</dt><dd>Hold to see the scores</dd><dt>F</dt><dd>Full screen on or off</dd><dt>Esc or P</dt><dd>Pause</dd>
+    <dt>2</dt><dd>Machine gun</dd><dt>E</dt><dd>Rocket launcher</dd><dt>R</dt><dd>Sniper rifle</dd><dt>Q</dt><dd>Grenade launcher</dd><dt>X</dt><dd>Shotgun</dd><dt>C</dt><dd>Plasma gun</dd><dt>Z</dt><dd>Portal gun</dd><dt>Wheel</dt><dd>Camera distance. All the way in is first person</dd><dt>V</dt><dd>First or third person</dd><dt>F1</dt><dd>Ready, or not ready. The match starts when everyone is</dd><dt>Tab</dt><dd>Hold to see the scores</dd><dt>F</dt><dd>Full screen on or off</dd><dt>Esc or P</dt><dd>Pause</dd>
   </dl>
   <div id="tuning"></div>
   <label class="check rule"><input type="checkbox" id="anywhere">Allow normal jumps on walls and roof</label>

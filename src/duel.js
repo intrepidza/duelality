@@ -2,10 +2,11 @@
 // The host runs the real match. The guest sends commands, runs the same code ahead to show their own moves at once,
 // then corrects itself whenever the host's version arrives. Messages may be lost, late or out of order.
 import { createGame, stepGame, WEAPON_KEYS, CHARACTERS } from './game.js';
+import { stepMatch } from './match.js';
 import { eye, TICK, EYE, CENTRE } from './sim.js';
 import { add, len, lerp, norm, flat } from './vec.js';
 
-export const PROTOCOL = 15; // raise when messages change, so two different versions refuse to play
+export const PROTOCOL = 16; // raise when messages change, so two different versions refuse to play
 const SNAPSHOT_EVERY = 3; // ticks
 const RESEND = 14; // recent commands repeated in every message, to ride out losses
 const REMEMBER = 50; // ticks of history the host can look back through for a guest's shot
@@ -18,14 +19,14 @@ const encode = (m) => JSON.stringify(m, short);
 const packBody = (s) => [s.pos, s.vel, s.up, s.fwd, s.pitch, MODES.indexOf(s.mode), s.target, +s.held, Math.min(s.pressed, 99), Math.min(s.landed, 99), s.size, s.portal, s.pad, s.turns, +s.doubled, s.gate, +s.thrown];
 const unpackBody = ([pos, vel, up, fwd, pitch, mode, target, held, pressed, landed, size, portal, pad, turns, doubled, gate, thrown]) =>
   ({ pos, vel, up, fwd, pitch, mode: MODES[mode], target, held: !!held, pressed, landed, size, portal, pad, turns, doubled: !!doubled, gate, thrown: !!thrown });
-const packPlayer = (p) => [packBody(p.s), p.health, WEAPON_KEYS.indexOf(p.weapon), p.cool, p.dead, WEAPON_KEYS.map((k) => (p.owned[k] ? p.ammo[k] : -1)), p.frags, p.shots, p.balls, p.rest, CHARACTERS.indexOf(p.look), p.gates, p.deaths];
+const packPlayer = (p) => [packBody(p.s), p.health, WEAPON_KEYS.indexOf(p.weapon), p.cool, p.dead, WEAPON_KEYS.map((k) => (p.owned[k] ? p.ammo[k] : -1)), p.frags, p.shots, p.balls, p.rest, CHARACTERS.indexOf(p.look), p.gates, p.deaths, +!!p.ready];
 const byWeapon = (f) => Object.fromEntries(WEAPON_KEYS.map((k, i) => [k, f(i)]));
-const unpackPlayer = ([s, health, weapon, cool, dead, ammo, frags, shots, balls, rest, look, gates, deaths]) =>
-  ({ s: unpackBody(s), health, weapon: WEAPON_KEYS[weapon], cool, dead, frags, deaths, shots, balls, rest, look: CHARACTERS[look], gates, owned: byWeapon((i) => ammo[i] >= 0), ammo: byWeapon((i) => Math.max(0, ammo[i])) });
+const unpackPlayer = ([s, health, weapon, cool, dead, ammo, frags, shots, balls, rest, look, gates, deaths, ready]) =>
+  ({ s: unpackBody(s), health, weapon: WEAPON_KEYS[weapon], cool, dead, frags, deaths, ready: !!ready, shots, balls, rest, look: CHARACTERS[look], gates, owned: byWeapon((i) => ammo[i] >= 0), ammo: byWeapon((i) => Math.max(0, ammo[i])) });
 
-const packCommand = (c) => [c.n, c.forward, c.right, +c.jump + 2 * +c.fire + 4 * +!!c.alt, WEAPON_KEYS.indexOf(c.weapon), ...c.aim, c.pitch, c.turns, c.view];
+const packCommand = (c) => [c.n, c.forward, c.right, +c.jump + 2 * +c.fire + 4 * +!!c.alt + 8 * +!!c.ready, WEAPON_KEYS.indexOf(c.weapon), ...c.aim, c.pitch, c.turns, c.view];
 const unpackCommand = ([n, forward, right, keys, weapon, x, y, z, pitch, turns, view]) =>
-  ({ n, forward, right, jump: !!(keys & 1), fire: !!(keys & 2), alt: !!(keys & 4), weapon: WEAPON_KEYS[weapon] ?? null, aim: [x, y, z], pitch, turns, view });
+  ({ n, forward, right, jump: !!(keys & 1), fire: !!(keys & 2), alt: !!(keys & 4), ready: !!(keys & 8), weapon: WEAPON_KEYS[weapon] ?? null, aim: [x, y, z], pitch, turns, view });
 
 /** A body part-way between two moments. Jumps across the map (portals, respawns) are not smoothed. */
 export function between(a, b, t) {
@@ -57,7 +58,7 @@ export function createHost(w, match, send) {
       if (++spareFor > 60) { if (spare > 2) take = 2; spare = Infinity; spareFor = 0; }
       const theirs = queue.splice(0, take);
       for (const c of theirs) { done = c.n; c.seen = { 0: host.seenAt(c.view) }; }
-      const out = stepGame(w, [cmd, theirs], TICK, tune);
+      const out = stepMatch(w, [cmd, theirs], TICK, tune);
       tick++;
       past.push(structuredClone(w.players[0].s));
       if (past.length > REMEMBER) past.shift();
@@ -65,7 +66,7 @@ export function createHost(w, match, send) {
       if (events.length > 80) events = events.slice(-80);
       if (tick % SNAPSHOT_EVERY === 0) send(encode({
         k: 's', m: match, t: tick, n: done, p: w.players.map(packPlayer), e: events, i: w.pickups.map((p) => p.wait && +p.wait.toFixed(1) + 0.1),
-        r: w.rockets.map((r) => [r.id, r.owner, r.pos, r.vel, r.ball, r.warps, r.flown, r.face]), g: w.grenades.map((g) => [g.id, g.owner, g.pos, g.vel, g.up, g.fuse, g.warps, g.face]),
+        q: w.match, r: w.rockets.map((r) => [r.id, r.owner, r.pos, r.vel, r.ball, r.warps, r.flown, r.face]), g: w.grenades.map((g) => [g.id, g.owner, g.pos, g.vel, g.up, g.fuse, g.warps, g.face]),
       }));
       return out;
     },
@@ -108,6 +109,7 @@ export function createGuest(send) {
 
       const before = w.players[ME].s;
       w.players.forEach((p, i) => Object.assign(p, people[i]));
+      w.match = m.q ?? undefined;
       m.i.forEach((wait, i) => (w.pickups[i].wait = wait));
       w.rockets = m.r.map(([id, owner, pos, vel, ball, warps, flown, face]) => ({ id, owner, pos, vel, ball: ball ?? undefined, warps: warps ?? 0, flown: flown ?? 0, face }));
       w.grenades = m.g.map(([id, owner, pos, vel, up, fuse, warps, face]) => ({ id, owner, pos, vel, up, fuse, warps: warps ?? 0, face }));

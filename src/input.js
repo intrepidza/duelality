@@ -8,6 +8,7 @@ export function createInput(canvas, buttons, { active, onLook, onKey, onWheel })
   const captured = () => document.pointerLockElement === canvas;
 
   addEventListener('keydown', (e) => {
+    if (e.code === 'F1') e.preventDefault(); // or the browser opens its help
     if (!active() || e.ctrlKey || e.metaKey || e.altKey) return;
     if (MOVE[e.code] || e.code === 'Space' || e.code === 'Tab') e.preventDefault();
     if (!e.repeat) onKey(e.code);
