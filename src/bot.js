@@ -44,7 +44,7 @@ export function createBot(nav, skill = 'normal', random = Math.random) {
     if (has('shotgun') && dist < 7) return 'shotgun';
     if (has('plasma') && me.balls < WEAPONS.plasma.balls.length && dist > 4 && dist < 20) return 'plasma'; // other guns while it recharges
     if (has('rocket') && dist > 4.5 && dist < 24) return 'rocket';
-    if (has('grenade') && dist > 5 && dist < 13) return 'grenade';
+    if (has('grenade') && dist > 7 && dist < 15) return 'grenade';
     if (has('machine')) return 'machine';
     return ['sniper', 'rocket', 'grenade', 'shotgun', 'plasma'].find(has) ?? null;
   }
@@ -114,7 +114,7 @@ export function createBot(nav, skill = 'normal', random = Math.random) {
     }
 
     const tolerance = { machine: 0.1, rocket: 0.08, grenade: 0.1, sniper: 0.02, shotgun: 0.12, plasma: 0.08 }[me.weapon];
-    const safe = !WEAPONS[me.weapon].splash || raycast(from, viewDir(s)) > 4;
+    const safe = !WEAPONS[me.weapon].splash || raycast(from, viewDir(s)) > (me.weapon === 'grenade' ? 7 : 4);
     return {
       forward: dot(want, s.fwd), right: dot(want, right), jump, yaw, pitch, weapon,
       fire: visible && m.seen > k.react && off < tolerance && safe,

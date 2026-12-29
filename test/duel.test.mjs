@@ -119,3 +119,11 @@ test('a gun dropped by the dead shows on both sides, and the guest can take it',
   assert.equal(net.guest.w.players[1].ammo.rocket, 6);
   assert.equal(net.log.filter((e) => e.type === 'pickup' && e.drop === d.id).length, 1);
 });
+
+test('a rocket that splits does so once on each side, with the same missiles', () => {
+  const net = online({ setup: (w) => { put(w.players[0], -28, 12, [1, 0, 0]); put(w.players[1], -28, -12, [1, 0, 0]); for (const p of w.players) p.s.pitch = 0.05; for (const p of w.players) { p.owned.rocket = true; p.ammo.rocket = 20; p.weapon = 'rocket'; } } });
+  net.run(1);
+  const shoot = () => ({ ...idle, fire: true });
+  net.run(4, shoot, shoot); net.run(3);
+  for (const type of ['split', 'explode']) { const ids = (log) => log.filter((e) => e.type === type).map((e) => e.id).sort((a, b) => a - b); assert.deepEqual(ids(net.log), ids(net.hostLog)); assert.ok(ids(net.log).length > 5, type); }
+});

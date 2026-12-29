@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createGame, dress, freshStart, stepGame, hurt, DROP_STAY, ballRadius, WEAPONS, CHARACTERS } from '../src/game.js';
+import { createGame, dress, freshStart, isMissile, CLUSTER, stepGame, hurt, DROP_STAY, ballRadius, WEAPONS, CHARACTERS } from '../src/game.js';
 import { buildNav } from '../src/nav.js';
 import { createBot } from '../src/bot.js';
 import { field, normal, project, surfacePoint, portalPoint, PADS, PAD_RADIUS, BOOSTS, PICKUPS, PORTAL_RADIUS, SPAWNS } from '../src/arena.js';
@@ -45,6 +45,19 @@ test('pads and pickups never overlap', () => {
 test('machine gun wears down a target in front', () => {
   const w = duel(); run(w, [shoot, idle], 1);
   assert.ok(w.players[1].health < 60 && w.players[1].health > 0, `${w.players[1].health}`);
+});
+test('the machine gun starts 20% slower, reaches 20% faster after five seconds, and starts over when released', () => {
+  const w = createGame(['A']), a = w.players[0], old = 1 / 0.104, fired = (s) => { const from = a.shots; run(w, [shoot], s); return (a.shots - from) / s; };
+  const first = fired(0.5); assert.ok(first / old > 0.75 && first / old < 1.05, `${first / old}`);
+  run(w, [shoot], 1.75); const middle = fired(0.5); assert.ok(Math.abs(middle / old - 1) < 0.1, `${middle / old}`);
+  run(w, [shoot], 2.3); const last = fired(5); assert.ok(Math.abs(last / old - 1.2) < 0.02, `${last / old}`);
+  run(w, [idle], 0.1); assert.equal(a.held, 0); run(w, [shoot], 0.02);
+  const again = fired(1); assert.ok(again / old < 0.95, `${again / old}`);
+});
+test('a grenade reaches nine metres, twice as far as before, and weaker further out', () => {
+  const at = (gap) => { const w = duel(), [a, b] = w.players; b.s.pos = [-28, -7, 12]; b.s.pos = [...project(b.s.pos)]; b.s.up = normal(b.s.pos); const c = add(b.s.pos, b.s.up, 0.5);
+    w.grenades.push({ id: 9, owner: 0, pos: add(c, [1, 0, 0], gap), vel: [0, 0, 0], up: [0, 1, 0], fuse: 0.001, face: a.s.fwd }); stepGame(w, [idle, idle], TICK); return 100 - b.health; };
+  const near = at(3), far = at(8), out = at(10.5); assert.ok(near > far && far > 5, `${near} ${far}`); assert.equal(out, 0);
 });
 test('the machine gun never runs out', () => {
   const w = duel(), [a, b] = w.players; b.dead = 99; run(w, [shoot, idle], 25);
@@ -309,6 +322,31 @@ test('a gun dropped by someone killed in the air falls to the surface they were 
   const w = duel(), [a, b] = w.players; give(b, 'plasma', 7);
   b.s.pos = add(b.s.pos, b.s.up, 6); b.s.mode = 'air'; hurt(w, b, a, 500, [0, 0, 0]);
   assert.ok(Math.abs(field(w.drops[0].pos)) < 0.02 && w.drops[0].pos[1] < 0);
+});
+
+const lob = (split, extra = {}) => { // a rocket down the length of the arena
+  const w = duel(), a = w.players[0]; w.players[1].s.pos = [0, -7, -20]; place(a, -28, 12, -1, [1, 0, 0]); give(a, 'rocket', 3); a.s.pitch = 0.05; Object.assign(a, extra);
+  const from = eye(a.s), seen = []; let at = null, most = 0;
+  stepGame(w, [shoot, idle], TICK, { ...DEFAULTS, split });
+  for (let i = 0; i < 3 / TICK && w.rockets.length; i++) { for (const e of stepGame(w, [idle, idle], TICK, { ...DEFAULTS, split })) { seen.push(e); if (e.type === 'split') at = len(add(e.pos, from, -1)); } most = Math.max(most, w.rockets.length); }
+  return { w, seen, at, most };
+};
+test('a rocket splits into five missiles once it has flown the set distance, and only once', () => {
+  for (const far of [10, 20, 30]) {
+    const { seen, at, most } = lob(far);
+    assert.ok(Math.abs(at - far) < 1, `${far}: ${at}`); assert.equal(most, 5);
+    assert.equal(seen.filter((e) => e.type === 'split').length, 1); assert.equal(seen.filter((e) => e.type === 'explode' && isMissile(e)).length, 5);
+    assert.equal(seen.filter((e) => e.type === 'explode' && !isMissile(e)).length, 0);
+  }
+  assert.equal(lob(70).seen.filter((e) => e.type === 'split').length, 0);
+});
+test('each missile does 20 to a player it hits, nothing to one it lands beside, and all five do what one rocket does', () => {
+  const missile = (aside, k = 1) => {
+    const w = duel(), [a, b] = w.players, to = add(add(b.s.pos, b.s.up, 1.3), [aside, 0, 0]), dir = [0, 0, Math.sign(b.s.pos[2] - a.s.pos[2])];
+    for (let i = 0; i < k; i++) w.rockets.push({ id: CLUSTER.ids * (i + 1) + 2, owner: 0, pos: add(to, dir, -3), vel: dir.map((v) => v * 28), flown: 30, face: a.s.fwd });
+    run(w, [idle, idle], 3); return [b.health, a.frags];
+  };
+  assert.deepEqual(missile(0), [80, 0]); assert.deepEqual(missile(1.5), [100, 0]); assert.equal(missile(0, 5)[1], 1);
 });
 
 const nav = buildNav();

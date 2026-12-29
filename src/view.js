@@ -14,7 +14,7 @@ import { PADS, PAD_RADIUS, BOOSTS, PORTALS, padPoint, portalPoint, normal, field
 import { add, mul, dot, cross, len, lerp, norm, flat } from './vec.js';
 import { EYE, TICK, eye, feet } from './sim.js';
 import { LOOKS, arenaMaterials } from './looks.js';
-import { trace, ballRadius, DROP_STAY, WEAPONS, WEAPON_KEYS } from './game.js';
+import { trace, ballRadius, isMissile, DROP_STAY, WEAPONS, WEAPON_KEYS } from './game.js';
 
 const PAD = '#ffd23c', BOOST = '#c6ff4a';
 // Lamps hang at mid-height so the floor and the roof are lit alike.
@@ -347,7 +347,7 @@ export function createView(canvas, w0) {
     for (const r of flying) {
       let m = shots.get(r.id);
       const lobbed = r.fuse !== undefined;
-      if (!m) { m = lobbed ? grenade() : r.ball ? plasmaBall(WEAPONS.plasma.balls[r.ball - 1].radius) : rocket(); if (!r.ball) m.scale.setScalar(1.25); m.userData.puff = 0.07; m.userData.from = r.pos; shots.set(r.id, m); scene.add(m); }
+      if (!m) { m = lobbed ? grenade() : r.ball ? plasmaBall(WEAPONS.plasma.balls[r.ball - 1].radius) : rocket(); if (!r.ball) m.scale.setScalar(isMissile(r) ? 0.6 : 1.25); m.userData.puff = 0.07; m.userData.from = r.pos; shots.set(r.id, m); scene.add(m); }
       const u = m.userData, path = add(r.pos, r.vel, (alpha - 1) * TICK);
       // Shots really start at the eye. On a character you can see, draw them leaving the gun and easing onto that path.
       if (!u.start) { const p = w.players[r.owner], seen = p && !p.dead && (p.id !== me || third); u.start = seen && !r.warps && len(add(path, eye(p.s), -1)) < 3 ? add(muzzleOf(p, me, third), path, -1) : [0, 0, 0]; u.ease = 1; }
@@ -366,17 +366,17 @@ export function createView(canvas, w0) {
       }
       else if (lobbed) { if ((m.userData.puff -= dt) <= 0 && dt) { m.userData.puff = 0.05; fx.smoke(at, 0.6); } }
       else {
-        const tail = add(at, norm(r.vel), -0.7), { from } = m.userData;
+        const small = isMissile(r), tail = add(at, norm(r.vel), small ? -0.35 : -0.7), { from } = m.userData;
         m.userData.flame.value += dt;
         // Start where the rocket left the gun, and don't draw a line across the map when a portal carries it.
-        if (len(add(tail, from, -1)) < 4) { if (dt && dot(add(tail, from, -1), r.vel) > 0) { fx.trail(from, tail, cam); m.userData.from = tail; } }
+        if (len(add(tail, from, -1)) < 4) { if (dt && dot(add(tail, from, -1), r.vel) > 0) { fx.trail(from, tail, cam, small ? 0.5 : 1); m.userData.from = tail; } }
         else m.userData.from = tail;
       }
     }
     if (match !== w) { match = w; marks.clear(); deaths.clear(); tidy([]); stood.length = 0; for (const p of w.players) fighter(p.id === me ? 0 : 1, p.look); }
     marks.update(dt);
     fx.update(dt, camera.position);
-    const glows = fx.glows([...w.players.filter((p) => burning[p.id] > 0 && !p.dead).map((p) => feet(p.s)), ...w.rockets.filter((r) => !r.ball).map((r) => r.pos)], GLOWS);
+    const glows = fx.glows([...w.players.filter((p) => burning[p.id] > 0 && !p.dead).map((p) => feet(p.s)), ...w.rockets.filter((r) => !r.ball && !isMissile(r)).map((r) => r.pos)], GLOWS);
     arena.glows.value.forEach((u, i) => (glows[i] ? u.set(...glows[i][0], glows[i][1]) : u.set(0, 0, 0, 0)));
 
     gates.update(w.players, me, dt);
@@ -444,9 +444,11 @@ export function createView(canvas, w0) {
         else fx.sparks(to, team(hit).paint, many ? 2 : 6, 3);
       }
     }
+    const missile = event.type === 'explode' && event.weapon === 'rocket' && isMissile(event);
+    if (event.type === 'split') { fx.burst(event.pos, '#ffd9a0', 1.6); fx.sparks(event.pos, '#ffd23c', 16, 7, 0.06); for (let i = 0; i < 5; i++) fx.smoke(event.pos, 2.2); }
     if (event.type === 'explode') blast = event.pos;
-    if (event.type === 'explode' && field(event.pos) < 0.8) marks.add(event.weapon, event.pos, event.size);
-    if (event.type === 'explode') { if (event.ball) fx.plasma(event.pos, GUN_COLOURS.plasma, Math.max(event.size, WEAPONS.plasma.balls[event.ball - 1].splash)); else fx.explosion(event.pos); }
+    if (event.type === 'explode' && field(event.pos) < 0.8) marks.add(event.weapon, event.pos, event.size, missile ? 0.4 : 1);
+    if (event.type === 'explode') { if (event.ball) fx.plasma(event.pos, GUN_COLOURS.plasma, Math.max(event.size, WEAPONS.plasma.balls[event.ball - 1].splash)); else if (missile) fx.pop(event.pos); else fx.explosion(event.pos, event.weapon === 'grenade' ? 2 : 1); }
     if (event.type === 'double') {
       const { s } = w.players[event.who], at = feet(s);
       burning[event.who] = JET;

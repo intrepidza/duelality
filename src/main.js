@@ -7,7 +7,7 @@ import { createMusic, TRACKS } from './music.js';
 import { createBot } from './bot.js';
 import { buildNav } from './nav.js';
 import { createMatch, stepMatch, goalText, cleanName, MATCH, LIMITS } from './match.js';
-import { createGame, dress, stepGame, WEAPONS, WEAPON_KEYS, CHARACTERS } from './game.js';
+import { createGame, dress, isMissile, CLUSTER, stepGame, WEAPONS, WEAPON_KEYS, CHARACTERS } from './game.js';
 import { look, eye, surfaceOf, TICK, DEFAULTS } from './sim.js';
 import { normal, NORTH, EAST } from './arena.js';
 import { add, mul, dot, cross, len } from './vec.js';
@@ -24,7 +24,7 @@ const SLIDERS = [
   ['jump', 'Jump strength', 4, 14, 0.2, ' m/s'], ['gravity', 'Gravity', 10, 50, 1, ' m/s²'],
   ['hopEarly', 'Hop timing window', 0.03, 0.3, 0.01, ' ms', (v) => Math.round(v * 1000)],
   ['padSpeed', 'Pad speed', 12, 60, 1, ' m/s'], ['sens', 'Look sensitivity', 0.2, 4, 0.1, ''], ['fov', 'Field of view', 60, 100, 1, '°'], ['behind', 'Third-person distance', 1.5, 10, 0.5, ' m'],
-  ['size', 'Character size', 1, 2, 0.1, '×'],
+  ['split', 'Rockets split after', 10, 60, 5, ' m'], ['size', 'Character size', 1, 2, 0.1, '×'],
 ];
 const BASE = { ...DEFAULTS, sens: 1, fov: 90, behind: 3, bot: 'normal', ...MATCH };
 const GUN_KEYS = { Digit2: 'machine', KeyE: 'rocket', KeyR: 'sniper', KeyQ: 'grenade', KeyX: 'shotgun', KeyC: 'plasma', KeyZ: 'gate' };
@@ -320,6 +320,16 @@ function showTuning() {
 }
 function changed() { save(); showTuning(); if (net?.role === 'host') net.link.tell({ type: 'rules', rules: { ...tune } }); }
 for (const [k] of SLIDERS) $('t-' + k).addEventListener('input', (e) => { tune[k] = +e.target.value; changed(); });
+/** [ and ] try another split distance while you play. A guest plays by the host's. */
+addEventListener('keydown', (e) => {
+  const by = { BracketLeft: -1, BracketRight: 1 }[e.code];
+  if (!by || !playing || film || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (net?.role === 'guest') { say('Your friend sets where rockets split', 2); return; }
+  const [, , min, max, by5] = SLIDERS.find(([k]) => k === 'split');
+  tune.split = Math.max(min, Math.min(max, tune.split + by * by5));
+  changed();
+  say(`Rockets split after ${tune.split} m, ${Math.round((tune.split / 75) * 100)}% of the arena’s length`, 2);
+});
 $('anywhere').addEventListener('change', (e) => { tune.jumpAnywhere = e.target.checked; changed(); });
 $('skill').addEventListener('change', (e) => { tune.bot = e.target.value; changed(); newMatch(); });
 $('name').value = myName;
@@ -421,6 +431,8 @@ function react(e) {
     if (mine && e.ball === WEAPONS.plasma.balls.length) sound.play('recharge', null, ear);
     if (e.weapon === 'shotgun') reloadSoon(e.who);
   } else if (e.type === 'explode' && e.ball) sound.play('fizz', at, ear, 0.4 + e.ball * 0.2, deep);
+  else if (e.type === 'split') sound.play('explode', at, ear, 0.45, 1.7);
+  else if (e.type === 'explode' && isMissile(e)) sound.play('explode', at, ear, 0.3, 1.5);
   else if (e.type === 'bounce') sound.play('bounce', at, ear, Math.min(1, e.speed / 9));
   else if (e.type === 'warp') { for (const p of [e.from, e.pos]) sound.play('warp', p, ear); }
   else if (e.type === 'pickup') {
@@ -743,12 +755,14 @@ if (intro) startIntro(); else endIntro();
 const running = () => !film && (!!net || (playing && !connecting));
 /** Heard as each foot comes down. Your own are quiet, so you can hear somebody coming. */
 function footsteps(poses) { for (const id of view.steps) sound.play('step', id === ME ? null : poses[id].eye, poses[ME], id === ME ? 0.3 : 1); }
+/** Which shots have a motor to hear: rockets, and one missile of each cluster. */
+const roars = (r) => !r.ball && r.id < 2 * CLUSTER.ids;
 let time = 0;
 function draw(dt) {
   time += dt;
   if (film) {
     const poses = w.players.map(snap), moving = rolling || film.over ? dt * (film.over ? 1 : pace) : 0;
-    sound.rockets(rolling && !film.over ? w.rockets.filter((r) => !r.ball) : [], poses[ME]);
+    sound.rockets(rolling && !film.over ? w.rockets.filter(roars) : [], poses[ME]);
     hud(moving, view.render(w, poses, time, moving, { me: ME, third, behind: tune.behind, fov: tune.fov, aside: intro }));
     footsteps(poses);
     filmBar();
@@ -760,7 +774,7 @@ function draw(dt) {
     poses[ME].eye = add(poses[ME].eye, net.duel.slip);
   }
   const mine = poses[ME];
-  sound.rockets(running() ? w.rockets.filter((r) => !r.ball) : [], mine);
+  sound.rockets(running() ? w.rockets.filter(roars) : [], mine);
   hud(dt, view.render(w, poses, time, running() ? dt : 0, { me: ME, alpha, third, behind: tune.behind, fov: tune.fov, zoom: zooming() }));
   footsteps(poses);
 }

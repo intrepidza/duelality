@@ -107,10 +107,10 @@ export function createMarks(scene) {
   scene.add(small.mesh, big.mesh);
   return {
     /** weapon: what made it. size: for plasma, how big the ball had grown. */
-    add(weapon, at, size = 0) {
+    add(weapon, at, size = 0, scale = 1) {
       const [radius, kind] = KINDS[weapon], on = project(at, 5);
       if (kind < 2) small.add(on, radius * (0.85 + Math.random() * 0.3), kind, now.value);
-      else big.add(on, radius || Math.min(BIGGEST_BURN, 0.25 + size * 1.3), kind, now.value);
+      else big.add(on, radius * scale || Math.min(BIGGEST_BURN, 0.25 + size * 1.3), kind, now.value);
     },
     update(dt) { now.value += dt; },
     clear() { small.clear(); big.clear(); },

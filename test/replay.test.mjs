@@ -47,6 +47,7 @@ test('a replay shows everyone where they were, and every event once, in order', 
   assert.deepEqual(shown, match.happened);
   assert.ok(match.happened.some(([, type]) => type === 'kill') && match.happened.some(([, type]) => type === 'explode'));
   assert.ok(match.happened.some(([, type]) => type === 'drop'));
+  assert.ok(match.happened.some(([, type]) => type === 'split'));
   assert.ok(film.over);
   film.w.players.forEach((p, i) => assert.equal(p.frags, match.w.players[i].frags));
 });

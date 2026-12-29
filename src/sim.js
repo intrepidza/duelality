@@ -21,6 +21,7 @@ export const DEFAULTS = {
   hopEarly: 0.12, hopLate: 0.06,
   size: 1.4, // how big characters are: model, hit areas and eye height together
   doubleJump: 8.4, // speed of the second jump, in mid-air. 0 turns it off
+  split: 20, // a rocket that has flown this far without hitting anything splits into a cluster of missiles
   jumpAnywhere: true, // false: the jump key only works on the floor
 };
 

@@ -113,6 +113,7 @@ function cleanEvent(e, n) {
   if (type === 'kill') return { type, who: who(e.who), by: who(e.by), weapon: gun(e.weapon), head: !!e.head, pos: point(e.pos, 'kill'), drop: id(e.drop) };
   if (type === 'bounce') return { type, owner: who(e.owner), pos: point(e.pos, 'bounce'), speed: number(e.speed, 0, 1000, 'speed') };
   if (type === 'warp') return { type, owner: who(e.owner), pos: point(e.pos, 'warp'), from: point(e.from, 'warp') };
+  if (type === 'split') return { type, owner: who(e.owner), id: integer(e.id, 0, 1e9, 'id'), pos: point(e.pos, 'split') };
   if (type === 'explode') {
     const b = ball(e.ball);
     return { type, id: integer(e.id, 0, 1e9, 'id'), pos: point(e.pos, 'explode'), weapon: gun(e.weapon), ball: b, size: b && number(e.size, 0, 200, 'size') };

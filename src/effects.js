@@ -60,15 +60,23 @@ export function createEffects(scene) {
       spawn(BALL, colour, at, { life: 0.3, size: [size * 0.3, size * 0.85], opacity: [0.65, 0] });
       this.sparks(at, colour, Math.round(6 + size * 5), 3 + size * 2, 0.05 + size * 0.02);
     },
-    explosion(at) {
-      const up = normal(at), out = (k, lift) => { const v = jitter(k), down = Math.min(0, dot(v, up)); return add(v, up, lift * (0.3 + Math.random()) - 2 * down); }; // never into the surface
-      spawn(BALL, '#fff6d0', at, { life: 0.09, size: [0.5, 1.7], opacity: [1, 0] });
+    /** A missile of a cluster going off: a small puff of fire. */
+    pop(at) {
+      const up = normal(at);
+      spawn(BALL, '#fff6d0', at, { life: 0.07, size: [0.25, 0.75], opacity: [1, 0] });
+      for (let i = 0; i < 6; i++) puffs.add(add(at, jitter(0.12)), { life: 0.4 + Math.random() * 0.3, size: [0.18, 0.5 + Math.random() * 0.25], opacity: 0.8, heat: 1.1, cool: 0.5, vel: add(jitter(2.5), up, 2), drag: 5, colour: '#5a4d47' });
+      this.sparks(at, '#ffd23c', 6, 7, 0.05);
+    },
+    /** scale: 1 for a rocket, more for a blast that reaches further. */
+    explosion(at, scale = 1) {
+      const up = normal(at), out = (k, lift) => { const v = jitter(k * scale), down = Math.min(0, dot(v, up)); return add(v, up, lift * scale * (0.3 + Math.random()) - 2 * down); }; // never into the surface
+      spawn(BALL, '#fff6d0', at, { life: 0.09, size: [0.5 * scale, 1.7 * scale], opacity: [1, 0] });
       // A ring racing out over the surface
-      const ring = spawn(RING, '#ffd9a0', add(at, up, -0.08), { life: 0.32, size: [0.5, 3.8], opacity: [0.7, 0] });
+      const ring = spawn(RING, '#ffd9a0', add(at, up, -0.08), { life: 0.32, size: [0.5 * scale, 3.8 * scale], opacity: [0.7, 0] });
       ring.mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), new THREE.Vector3(...up));
       // The fireball rolls outward and cools into dark smoke, which then drifts off the surface
-      for (let i = 0; i < 20; i++) puffs.add(add(at, jitter(0.35)), { life: 0.6 + Math.random() * 0.6, size: [0.4, 1.0 + Math.random() * 0.6], opacity: 0.85, heat: 1.1, cool: 0.55 + Math.random() * 0.25, vel: out(8, 5), drag: 5, lift: mul(up, 3), colour: i % 3 ? '#4a403c' : '#6e625a' });
-      for (let i = 0; i < 8; i++) puffs.add(add(at, jitter(0.6)), { life: 1.2 + Math.random() * 0.7, size: [0.4, 1.3 + Math.random() * 0.5], opacity: 0.34, heat: 0.5, cool: 0.2, vel: out(3.5, 3), drag: 2.5, lift: mul(up, 1.5), colour: '#857a72' });
+      for (let i = 0; i < 20 * scale; i++) puffs.add(add(at, jitter(0.35 * scale)), { life: 0.6 + Math.random() * 0.6, size: [0.4 * scale, (1.0 + Math.random() * 0.6) * scale ** 0.6], opacity: 0.85, heat: 1.1, cool: 0.55 + Math.random() * 0.25, vel: out(8, 5), drag: 5, lift: mul(up, 3), colour: i % 3 ? '#4a403c' : '#6e625a' });
+      for (let i = 0; i < 8; i++) puffs.add(add(at, jitter(0.6 * scale)), { life: 1.2 + Math.random() * 0.7, size: [0.4 * scale, (1.3 + Math.random() * 0.5) * scale ** 0.6], opacity: 0.34, heat: 0.5, cool: 0.2, vel: out(3.5, 3), drag: 2.5, lift: mul(up, 1.5), colour: '#857a72' });
       // Burning scraps, each trailing smoke as it falls back
       for (let i = 0; i < 7; i++) { const e = spawn(CUBE, '#ffcf6a', at, { life: 0.5 + Math.random() * 0.4, size: [0.08, 0.02], opacity: [1, 0.8], vel: out(9, 9) }); e.fall = mul(up, -20); e.puff = 0; }
       this.sparks(at, '#ffd23c', 14, 10, 0.07);

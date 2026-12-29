@@ -8,10 +8,11 @@ import { spawn, step, look, eye, feet, viewDir, knock, DEFAULTS, CENTRE, GATE_RA
 
 // refire in seconds, spread in radians, damage per bullet or pellet
 export const WEAPONS = {
-  machine: { name: 'Machine gun', damage: 7, refire: 0.1, spread: 0.014, endless: true, start: 1, max: 1 },
+  // Starts slow and speeds up while the trigger is held: `from` to `to` times its middle rate, over `seconds`.
+  machine: { name: 'Machine gun', damage: 7, refire: 0.104, ramp: { from: 0.8, to: 1.2, seconds: 5 }, spread: 0.014, endless: true, start: 1, max: 1 },
   rocket: { name: 'Rocket launcher', damage: 100, refire: 0.8, speed: 28, splash: 3.75, start: 0, pickup: 10, max: 30 },
   sniper: { name: 'Sniper rifle', damage: 70, head: 2, refire: 1.4, spread: 0, start: 0, pickup: 8, max: 20 },
-  grenade: { name: 'Grenade launcher', damage: 100, refire: 0.8, speed: 21, lob: 3, fuse: 2.5, splash: 4.5, start: 0, pickup: 8, max: 20 },
+  grenade: { name: 'Grenade launcher', damage: 100, refire: 0.8, speed: 21, lob: 3, fuse: 2.5, splash: 9, start: 0, pickup: 8, max: 20 },
   // Two barrels, `refire` seconds apart. Every shot starts the reload again, and it fills both even if only one was fired.
   shotgun: { name: 'Shotgun', damage: 8, pellets: 10, refire: 0.18, barrels: 2, reload: 0.9, spread: 0.075, start: 0, pickup: 10, max: 30 },
   // Four balls, each bigger than the last, then `recharge` seconds before the first again. damage and splash are the
@@ -39,6 +40,10 @@ const BLAST_SHOVE = 6, BLAST_LIFT = 5;
 const JUMP_PUSH = 0.2, JUMP_LIFT = 0.25, JUMP_COST = 0.3, JUMP_RISE = 20, STANDING_RISE = 16;
 const MAX_WARPS = 6; // so nothing can loop between the portals for ever
 export const DROP_STAY = 20; // seconds a dropped gun waits to be picked up
+// A rocket that has flown tune.split metres becomes this many missiles, one straight on and the rest in a ring opening
+// `spread` radians around it. A missile only hurts a player it hits. Its number is its rocket's plus a multiple of `ids`.
+export const CLUSTER = { missiles: 5, spread: 0.09, share: 0.2, ids: 1e6 };
+export const isMissile = (shot) => !shot.ball && shot.id >= CLUSTER.ids;
 const GRENADE_GRAVITY = 22, GRENADE_BOUNCE = 0.5, GRENADE_GRIP = 0.82, GRENADE_RADIUS = 0.12;
 const BODY = { low: 0.4, high: 1.25, radius: 0.42 }, HEAD = { height: 1.62, radius: 0.28 };
 
@@ -55,6 +60,7 @@ export const centre = (p) => add(feet(p.s), p.s.up, CENTRE * p.s.size);
 
 const loadout = () => ({
   health: MAX_HEALTH, weapon: 'machine', cool: 0, dead: 0,
+  held: 0, // seconds the machine gun has been firing without a break
   barrels: 0, reload: 0, // shotgun barrels fired, and seconds until both are loaded again
   balls: 0, rest: 0, // plasma balls fired since the last recharge, and seconds until they are back
   ammo: Object.fromEntries(WEAPON_KEYS.map((k) => [k, WEAPONS[k].start])),
@@ -198,13 +204,14 @@ function fire(w, p, seen) {
   const dir = viewDir(p.s);
   if (!gun.endless) p.ammo[p.weapon]--;
   p.shots++;
-  p.cool = gun.refire;
+  // What is left over from the last tick counts towards the next bullet, or the ramp would climb in steps.
+  p.cool = gun.ramp ? p.cool + gun.refire / (gun.ramp.from + (gun.ramp.to - gun.ramp.from) * (p.held / gun.ramp.seconds)) : gun.refire;
   if (gun.barrels) { p.reload = gun.reload; p.barrels++; }
   if (gun.speed) {
     const shot = { id: p.shots * 2 + p.id, owner: p.id, pos: add(from, dir, 0.5), vel: mul(dir, gun.speed), face: p.s.fwd };
     if (gun.fuse) w.grenades.push({ ...shot, vel: add(shot.vel, p.s.up, gun.lob), up: p.s.up, fuse: gun.fuse });
     else if (gun.balls) { shot.ball = ++p.balls; shot.flown = 0; p.rest = gun.recharge; w.rockets.push(shot); }
-    else w.rockets.push(shot);
+    else w.rockets.push({ ...shot, flown: 0 });
     w.events.push({ type: 'shot', who: p.id, weapon: p.weapon, from, ball: shot.ball });
     return;
   }
@@ -224,17 +231,19 @@ function fire(w, p, seen) {
 }
 
 function explode(w, shot, kind, direct) {
-  const { damage, splash } = shot.ball ? WEAPONS.plasma.balls[shot.ball - 1] : WEAPONS[kind], by = w.players[shot.owner];
+  const missile = kind === 'rocket' && isMissile(shot), by = w.players[shot.owner];
+  const { damage, splash } = shot.ball ? WEAPONS.plasma.balls[shot.ball - 1] : missile ? { damage: WEAPONS.rocket.damage * CLUSTER.share, splash: 0 } : WEAPONS[kind];
   const at = add(shot.pos, normal(shot.pos), 0.15);
   w.events.push({ type: 'explode', pos: at, id: shot.id, weapon: kind, ball: shot.ball, size: shot.ball && ballRadius(shot) });
   for (const p of w.players) {
-    if (p.dead) continue;
+    if (p.dead || (missile && p !== direct)) continue;
     const away = add(centre(p), at, -1), gap = Math.max(len(away) - BODY.radius * p.s.size, 0);
     const amount = p === direct ? damage : damage * (1 - gap / splash);
     if (amount <= 0 || (p !== direct && !canSee(at, centre(p)))) continue;
     let push = mul(norm(away), amount * (p === by && kind === 'rocket' ? JUMP_PUSH : PUSH));
     if (p === by && kind === 'rocket') push = add(push, p.s.up, amount * JUMP_LIFT);
-    if (p !== by) { const k = damage / 100; push = add(add(push, norm(away), BLAST_SHOVE * k), p.s.up, BLAST_LIFT * k); }
+    // A grenade reaches so far that its shove fades over the outer half.
+    if (p !== by) { const k = (damage / 100) * (kind === 'grenade' ? Math.min(1, (2 * amount) / damage) : 1); push = add(add(push, norm(away), BLAST_SHOVE * k), p.s.up, BLAST_LIFT * k); }
     hurt(w, p, by, amount, push, false, kind);
   }
 }
@@ -266,13 +275,24 @@ function moveRocket(w, r, dt) {
       const h = hitPlayer(r.pos, dir, p.s, canSee(r.pos, centre(p)) ? ballRadius(r) : grow);
       if (h.t < hit.t) Object.assign(hit, { t: h.t, player: p });
     }
-    r.flown += Math.min(hit.t, dist);
   }
+  r.flown += Math.min(hit.t, dist);
   r.pos = add(r.pos, dir, Math.max(0, Math.min(hit.t, dist)));
   if (hit.t > dist) return true;
   if (!hit.player && warp(w, r, grow + 0.1, grow + 0.05)) return true;
   explode(w, r, r.ball ? 'plasma' : 'rocket', hit.player);
   return false;
+}
+
+/** What is in the air in place of rocket r: itself, or its cluster once it has flown far enough. */
+function split(w, r, far = DEFAULTS.split) {
+  if (r.ball || isMissile(r) || r.flown < far) return [r];
+  w.events.push({ type: 'split', owner: r.owner, id: r.id, pos: r.pos });
+  const dir = norm(r.vel), speed = len(r.vel), side = norm(cross(dir, Math.abs(dir[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0])), top = cross(side, dir), ring = CLUSTER.missiles - 1;
+  return Array.from({ length: CLUSTER.missiles }, (_, i) => {
+    const a = (i / ring) * Math.PI * 2 + r.id, k = i ? CLUSTER.spread : 0; // turned by the rocket's number, so both computers agree
+    return { ...r, id: r.id + CLUSTER.ids * (i + 1), vel: mul(norm(add(add(dir, side, Math.cos(a) * k), top, Math.sin(a) * k)), speed) };
+  });
 }
 
 /** Grenades fall toward the surface they last touched, bounce, and go off on an enemy or when the fuse ends. */
@@ -347,13 +367,14 @@ function act(w, p, cmd, dt, tune) {
   const moved = step(p.s, cmd, dt, tune, p.gates);
   if (moved) w.events.push({ type: moved, who: p.id });
 
-  p.cool = Math.max(0, p.cool - dt);
+  p.cool = Math.max(WEAPONS[p.weapon].ramp ? -dt : 0, p.cool - dt);
   p.rest = Math.max(0, p.rest - dt);
   if (!p.rest) p.balls = 0;
   p.reload = Math.max(0, p.reload - dt);
   if (!p.reload) p.barrels = 0;
   if (cmd.weapon) selectWeapon(p, cmd.weapon);
   if (!p.ammo[p.weapon]) selectWeapon(p, ['rocket', 'plasma', 'shotgun', 'sniper', 'grenade', 'machine'].find((k) => p.owned[k] && p.ammo[k]));
+  p.held = cmd.fire && WEAPONS[p.weapon].ramp ? Math.min(WEAPONS[p.weapon].ramp.seconds, p.held + dt) : 0;
   const charged = p.weapon === 'plasma' ? p.balls < WEAPONS.plasma.balls.length : p.weapon !== 'shotgun' || p.barrels < WEAPONS.shotgun.barrels;
   if (p.weapon === 'gate') { if ((cmd.fire || cmd.alt) && p.cool <= 0) placeGate(w, p, cmd.alt ? 1 : 0); }
   else if (cmd.fire && charged && p.cool <= 0 && p.ammo[p.weapon]) fire(w, p, cmd.seen);
@@ -379,7 +400,7 @@ export function stepGame(w, cmds, dt, tune = DEFAULTS) {
     }
     for (const cmd of [cmds[p.id] ?? []].flat()) if (!p.dead) act(w, p, frozen(w) ? { ...cmd, forward: 0, right: 0, jump: false, fire: false, alt: false, weapon: null } : cmd, dt, tune);
   }
-  w.rockets = w.rockets.filter((r) => moveRocket(w, r, dt));
+  w.rockets = w.rockets.flatMap((r) => (moveRocket(w, r, dt) ? split(w, r, tune.split) : []));
   w.grenades = w.grenades.filter((g) => moveGrenade(w, g, dt));
   if (!guessing(w)) {
     for (const item of w.pickups) item.wait = Math.max(0, item.wait - dt);
