@@ -346,6 +346,16 @@ function react(e) {
   else { if (mine && e.type === 'double') burn = 1; sound.play(e.type, at, ear); }
 }
 
+/** The scoreboard, shown while Tab is held. Best score first. */
+function board() {
+  $('board').hidden = !input.scores();
+  if (!input.scores()) return;
+  const ping = net?.duel.ping;
+  $('lag').hidden = !ping;
+  const rows = [...w.players].sort((a, b) => b.frags - a.frags || a.deaths - b.deaths);
+  $('board').tBodies[0].innerHTML = rows.map((q) => `<tr${q.id === ME ? ' class="me"' : ''}><td>${q.id === ME ? 'You' : net ? 'Friend' : 'Bot'}</td><td>${q.frags}</td><td>${q.deaths}</td>${ping ? `<td>${q.id === ME ? '' : `${ping} ms`}</td>` : ''}</tr>`).join('');
+}
+
 function hud(dt, cross) {
   const p = me(), n = normal(p.s.pos);
   $('speed').textContent = len(p.s.vel).toFixed(1);
@@ -362,6 +372,7 @@ function hud(dt, cross) {
     el.lastChild.textContent = p.owned[k] ? (WEAPONS[k].endless ? '∞' : p.ammo[k]) : '–';
   }
   $('score').hidden = w.players.length < 2;
+  board();
   $('mine').textContent = p.frags;
   $('theirs').textContent = w.players[1 - ME]?.frags ?? 0;
   const silent = net ? clock() - net.duel.heard : 0;

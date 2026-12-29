@@ -242,7 +242,7 @@ test('health heals 25, is left alone at full health, and comes back', () => {
 });
 test('dying resets the loadout after respawn', () => {
   const w = duel(), [a, b] = w.players; b.owned.rocket = true;
-  hurt(w, b, a, 500, [0, 0, 0]); assert.equal(a.frags, 1);
+  hurt(w, b, a, 500, [0, 0, 0]); assert.equal(a.frags, 1); assert.deepEqual([a.deaths, b.deaths], [0, 1]);
   run(w, [idle, idle], 2.1); assert.equal(b.health, 100); assert.equal(b.owned.rocket, false);
 });
 

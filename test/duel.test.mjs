@@ -79,7 +79,7 @@ test('rockets, grenades and hits show once each on both sides', () => {
   const ids = net.log.filter((e) => e.type === 'explode').map((e) => e.id);
   assert.equal(new Set(ids).size, ids.length);
   assert.ok(ids.length > 15);
-  assert.deepEqual(net.guest.w.players.map((p) => [p.frags, p.health]), net.host.w.players.map((p) => [p.frags, p.health]));
+  assert.deepEqual(net.guest.w.players.map((p) => [p.frags, p.deaths, p.health]), net.host.w.players.map((p) => [p.frags, p.deaths, p.health]));
 });
 
 test('both sides settle on the same match after rough play on a bad line, and a new match starts clean', () => {

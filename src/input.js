@@ -9,7 +9,7 @@ export function createInput(canvas, buttons, { active, onLook, onKey, onWheel })
 
   addEventListener('keydown', (e) => {
     if (!active() || e.ctrlKey || e.metaKey || e.altKey) return;
-    if (MOVE[e.code] || e.code === 'Space') e.preventDefault();
+    if (MOVE[e.code] || e.code === 'Space' || e.code === 'Tab') e.preventDefault();
     if (!e.repeat) onKey(e.code);
     keys.add(e.code);
   });
@@ -67,6 +67,7 @@ export function createInput(canvas, buttons, { active, onLook, onKey, onWheel })
 
   return {
     clear,
+    scores: () => keys.has('Tab'),
     zoom: () => mouse.zoom || keys.has('KeyZ'),
     command() {
       let forward = stick.forward, right = stick.right;

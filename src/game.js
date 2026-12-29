@@ -55,7 +55,7 @@ const loadout = () => ({
 export function createGame(names, seed = 1) {
   const n = CHARACTERS.length, first = seed % n, skip = 1 + (Math.floor(seed / n) % (n - 1));
   const w = { time: 0, seed, rockets: [], grenades: [], events: [], players: [], pickups: PICKUPS.map((p) => ({ ...p, pos: surfacePoint(p), wait: 0 })) };
-  names.forEach((name, id) => w.players.push({ id, name, look: CHARACTERS[(first + id * skip) % n], frags: 0, shots: 0, gates: [null, null], s: spawn(SPAWNS[id ? 5 : 0]), ...loadout() }));
+  names.forEach((name, id) => w.players.push({ id, name, look: CHARACTERS[(first + id * skip) % n], frags: 0, deaths: 0, shots: 0, gates: [null, null], s: spawn(SPAWNS[id ? 5 : 0]), ...loadout() }));
   return w;
 }
 
@@ -79,6 +79,7 @@ export function hurt(w, target, by, amount, push, head = false, weapon = by.weap
   if (target.health > 0) return;
   target.health = 0;
   target.dead = RESPAWN;
+  target.deaths++;
   by.frags += target === by ? -1 : 1;
   w.events.push({ type: 'kill', who: target.id, by: by.id, weapon, head, pos: centre(target) });
 }
