@@ -1,8 +1,10 @@
 // Everything drawn: arena, pads, portals, pickups, players, guns and effects. Reads game state and never changes it.
 import * as THREE from 'three';
 import { arenaGeometry } from './mesh.js';
-import { gun, healthKit, rocket, grenade, plasmaBall, GUN_COLOURS } from './models.js';
+import { healthKit, grenade, plasmaBall } from './models.js';
+import { gunsmith, GUN_COLOURS } from './guns.js';
 import { gladiator, pose as poseGladiator, arenaReflections } from './gladiators.js';
+import { jet } from './puffs.js';
 import { createEffects } from './effects.js';
 import { createPortal, PORTAL } from './portal.js';
 import { PADS, PAD_RADIUS, BOOSTS, PORTALS, padPoint, portalPoint, normal, field, project } from './arena.js';
@@ -15,16 +17,17 @@ const FLOOR = '#d4512f', WALL = '#f0e2c8', ROOF = '#1b7f86', PAD = '#ffd23c', BO
 const LAMPS = [[12, 0, 0], [-12, 0, 0], [0, 0, 20], [0, 0, -20], [31, 0, 9], [-31, 0, -9]];
 const V = (a) => new THREE.Vector3(...a);
 
+const GLOWS = 4; // blasts and rockets that can light the arena at once
 const arenaMaterial = () => new THREE.ShaderMaterial({
   uniforms: {
     floorC: { value: new THREE.Color(FLOOR) }, wallC: { value: new THREE.Color(WALL) }, roofC: { value: new THREE.Color(ROOF) },
-    lamps: { value: LAMPS.map(V) },
+    lamps: { value: LAMPS.map(V) }, glows: { value: Array.from({ length: GLOWS }, () => new THREE.Vector4()) },
   },
   vertexShader: `
     attribute float open; varying vec3 P, N; varying float O;
     void main() { P = position; N = normal; O = open; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }`,
   fragmentShader: `
-    uniform vec3 floorC, wallC, roofC, lamps[${LAMPS.length}];
+    uniform vec3 floorC, wallC, roofC, lamps[${LAMPS.length}]; uniform vec4 glows[${GLOWS}];
     varying vec3 P, N; varying float O;
     // Anti-aliased lines on world planes; an axis fades out where the surface faces along it.
     float lines(vec3 p, vec3 n, float gap, float w) {
@@ -49,6 +52,10 @@ const arenaMaterial = () => new THREE.ShaderMaterial({
         shine += a * pow(max(dot(n, normalize(l + v)), 0.0), 60.0);
       }
       light *= mix(0.5, 1.0, clamp(O, 0.0, 1.0));
+      for (int i = 0; i < ${GLOWS}; i++) {
+        vec3 l = glows[i].xyz - P; float r2 = dot(l, l);
+        light += vec3(1.0, 0.5, 0.16) * glows[i].w * max(dot(n, l) / sqrt(r2 + 0.01) * 0.8 + 0.2, 0.0) / (1.0 + r2 * 0.45);
+      }
       vec3 c = base * light;
       c = mix(c, c * 0.5, lines(P, n, 4.0, 0.045) * 0.8);
       c = mix(c, c * 0.72, lines(P, n, 1.0, 0.012) * 0.45);
@@ -106,10 +113,10 @@ function boostMesh(pad) {
 
 // You, then your opponent, whichever characters you are.
 const TEAM = [{ paint: '#f3ead6', suit: '#1d4aa3', glow: PAD }, { paint: '#7a3df0', suit: '#2a1f52', glow: '#7dffb0' }];
-const HOLD = { machine: [0.2, -0.17, -0.5], rocket: [0.21, -0.18, -0.5], sniper: [0.18, -0.17, -0.5], grenade: [0.2, -0.17, -0.5], shotgun: [0.2, -0.17, -0.5], plasma: [0.21, -0.18, -0.52] }, HELD_SCALE = 0.72, HELD_FOV = 55;
+const HOLD = { machine: [0.2, -0.17, -0.5], rocket: [0.23, -0.22, -0.6], sniper: [0.18, -0.17, -0.5], grenade: [0.2, -0.17, -0.5], shotgun: [0.2, -0.17, -0.5], plasma: [0.21, -0.18, -0.52] }, HELD_SCALE = 0.72, HELD_FOV = 55;
 const KICK = { machine: 0.025, rocket: 0.13, grenade: 0.09, sniper: 0.16, shotgun: 0.17, plasma: 0.035 };
 
-function pickupMesh(item) {
+function pickupMesh(item, gun) {
   const g = new THREE.Group(), up = normal(item.pos), health = item.kind === 'health';
   g.position.set(...item.pos);
   g.quaternion.setFromUnitVectors(V([0, 1, 0]), V(up));
@@ -129,7 +136,8 @@ export function createView(canvas, w0) {
   renderer.autoClear = false;
   const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(75, 1, 0.05, 200);
   const light = () => new THREE.HemisphereLight('#fff4e0', '#8a6a60', 2.4);
-  scene.add(new THREE.Mesh(arenaGeometry(), arenaMaterial()), light());
+  const arena = arenaMaterial();
+  scene.add(new THREE.Mesh(arenaGeometry(), arena), light());
   for (const l of LAMPS) {
     const m = new THREE.Mesh(new THREE.SphereGeometry(0.55, 24, 16), new THREE.MeshBasicMaterial({ color: '#fff4d8' }));
     m.position.set(...l);
@@ -143,9 +151,9 @@ export function createView(canvas, w0) {
   for (const p of portals) scene.add(p.group);
   /** Set off a wave on the portal nearest p. */
   const ripple = (p) => portals[p[0] > 0 ? 0 : 1].ripple(p);
-  const pickups = w0.pickups.map(pickupMesh);
+  const reflections = arenaReflections(renderer), gun = gunsmith(reflections), fighters = new Map();
+  const pickups = w0.pickups.map((item) => pickupMesh(item, gun));
   for (const p of pickups) scene.add(p.group);
-  const reflections = arenaReflections(renderer), fighters = new Map();
   /** The model for a side and a character, built the first time it is needed. */
   function fighter(side, look) {
     const key = side + look;
@@ -160,11 +168,24 @@ export function createView(canvas, w0) {
     return fighters.get(key);
   }
   const shots = new Map(), fx = createEffects(scene);
+  function rocket() {
+    const g = gun('rocketShot'), flame = jet(0.05, 0.75);
+    flame.position.z = 0.17;
+    g.add(flame);
+    g.userData.flame = flame.userData.time;
+    return g;
+  }
 
-  // Your own gun is drawn last in a scene of its own, so it never pokes into a wall.
-  const handScene = new THREE.Scene(), handCam = new THREE.PerspectiveCamera(HELD_FOV, 1, 0.01, 10), held = {};
-  handScene.add(light());
-  for (const k of WEAPON_KEYS) { held[k] = gun(k); held[k].scale.setScalar(HELD_SCALE); handScene.add(held[k]); }
+  // Your own gun is drawn last in a scene of its own, so it never pokes into a wall. The rig turns with your view,
+  // so the arena's reflections slide over the metal as you look around.
+  const handScene = new THREE.Scene(), handCam = new THREE.PerspectiveCamera(HELD_FOV, 1, 0.01, 10), rig = new THREE.Group(), held = {};
+  rig.add(light());
+  handScene.add(rig);
+  for (const k of WEAPON_KEYS) { held[k] = gun(k); held[k].scale.setScalar(HELD_SCALE); rig.add(held[k]); }
+  const spins = []; // for each player: how far their gun's moving part has turned, and has still to turn
+  /** Turn a gun's barrels or drum. The machine gun runs down after firing; the grenade drum clicks round once a shot. */
+  function turnGun(g, id) { if (g.userData.spin) g.userData.spin.rotation.z = spins[id]?.angle ?? 0; }
+  function runSpins(dt) { for (const s of spins) if (s) { const k = 1 - Math.exp(-dt * s.pace), by = s.left * k; s.angle += by; s.left -= by; } }
   let kick = 0, sway = 0, raise = 0, inHand = '', zoomed = 1, muzzle = [0, 0, 0];
 
   const aim = (obj, right, up, back) => obj.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(V(right), V(up), V(back)));
@@ -177,6 +198,7 @@ export function createView(canvas, w0) {
     f.shadow.scale.setScalar(size);
     aim(f.group, cross(fwd, up), up, mul(fwd, -1));
     for (const k of WEAPON_KEYS) f.guns[k].visible = k === p.weapon;
+    turnGun(f.guns[p.weapon], p.id);
     const along = flat(p.s.vel, up), speed = len(along), way = speed > 0.01 ? [dot(along, cross(fwd, up)) / speed, -dot(along, fwd) / speed] : [0, -1];
     poseGladiator(f.body, time, dt / Math.sqrt(size), { speed, way, grounded: p.s.mode === 'ground', pitch: pose.pitch, weapon: p.weapon });
     const s = project(foot, 4), n = normal(s);
@@ -207,6 +229,7 @@ export function createView(canvas, w0) {
     camera.updateMatrixWorld();
 
     clock.value = time;
+    runSpins(dt);
     for (const f of fighters.values()) f.group.visible = f.shadow.visible = false;
     for (const p of w.players) if (!p.dead && (p.id !== me || third)) drawFighter(fighter(p.id === me ? 0 : 1, p.look), p, poses[p.id], time + p.id, dt);
     for (const p of pads) p.rings.forEach((r, i) => {
@@ -228,15 +251,24 @@ export function createView(canvas, w0) {
     for (const r of flying) {
       let m = shots.get(r.id);
       const lobbed = r.fuse !== undefined;
-      if (!m) { m = lobbed ? grenade() : r.ball ? plasmaBall(WEAPONS.plasma.balls[r.ball - 1].radius) : rocket(); if (!r.ball) m.scale.setScalar(1.25); m.userData.puff = 0.07; shots.set(r.id, m); scene.add(m); }
+      if (!m) { m = lobbed ? grenade() : r.ball ? plasmaBall(WEAPONS.plasma.balls[r.ball - 1].radius) : rocket(); if (!r.ball) m.scale.setScalar(1.25); m.userData.puff = 0.07; m.userData.from = r.pos; shots.set(r.id, m); scene.add(m); }
       const at = add(r.pos, r.vel, (alpha - 1) * TICK);
       m.position.set(...at);
       if (lobbed) { m.rotateX(dt * len(r.vel) * 0.8); m.rotateZ(dt * 2); }
       else m.lookAt(...add(at, r.vel, -1));
       if (r.ball) m.scale.setScalar(1 + Math.sin(time * 40 + r.id) * 0.07);
-      else if ((m.userData.puff -= dt) <= 0 && dt) { m.userData.puff = lobbed ? 0.06 : 0.02; fx.smoke(add(at, norm(r.vel), -0.3), lobbed ? 0.5 : 1); }
+      else if (lobbed) { if ((m.userData.puff -= dt) <= 0 && dt) { m.userData.puff = 0.05; fx.smoke(at, 0.6); } }
+      else {
+        const tail = add(at, norm(r.vel), -0.7), { from } = m.userData;
+        m.userData.flame.value += dt;
+        // Start where the rocket left the gun, and don't draw a line across the map when a portal carries it.
+        if (len(add(tail, from, -1)) < 4) { if (dt && dot(add(tail, from, -1), r.vel) > 0) { fx.trail(from, tail, cam); m.userData.from = tail; } }
+        else m.userData.from = tail;
+      }
     }
-    fx.update(dt);
+    fx.update(dt, camera.position);
+    const glows = fx.glows(w.rockets.filter((r) => !r.ball).map((r) => r.pos), GLOWS);
+    arena.uniforms.glows.value.forEach((u, i) => (glows[i] ? u.set(...glows[i][0], glows[i][1]) : u.set(0, 0, 0, 0)));
 
     portals.forEach((p) => p.draw(renderer, scene, camera, portals, dt));
     renderer.clear();
@@ -250,6 +282,9 @@ export function createView(canvas, w0) {
     const h = HOLD[mine.weapon], narrow = Math.min(1, camera.aspect);
     for (const k of WEAPON_KEYS) held[k].visible = k === mine.weapon;
     const g = held[mine.weapon];
+    turnGun(g, me);
+    rig.quaternion.copy(camera.quaternion);
+    handCam.quaternion.copy(camera.quaternion);
     g.position.set(h[0] * narrow + Math.sin(sway) * 0.006, h[1] - raise * 0.2 - Math.abs(Math.cos(sway)) * 0.006, h[2] + kick);
     g.rotation.set(kick * 0.8 - raise * 0.6, 0.03, 0);
     // The hand camera is narrower than the world camera, so spread the muzzle to match on screen.
@@ -275,6 +310,9 @@ export function createView(canvas, w0) {
     const team = (id) => TEAM[id === me ? 0 : 1];
     if (event.type === 'shot') {
       const p = w.players[event.who], own = event.who === me && !third, m = muzzleOf(p, me, third);
+      const { step } = held[event.weapon].userData, spin = (spins[event.who] ??= { angle: 0, left: 0, pace: 1 });
+      if (step) Object.assign(spin, { left: spin.left + step, pace: 12 }); // on to the next chamber
+      else if (event.weapon === 'machine') Object.assign(spin, { left: Math.min(spin.left + 3, 9), pace: 3.5 });
       if (event.who === me) kick = Math.max(kick, KICK[event.weapon] * (event.ball ?? 1));
       if (!own || zoomed > 0.8) fx.flash(m, GUN_COLOURS[event.weapon], own ? 0.045 : 0.16);
       const many = event.paths?.length > 1;

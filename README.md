@@ -9,7 +9,7 @@ Arena shooter prototype: curved walls you can run up, jump pads that flip you be
 - Compass: north is -z and east is +x. Forward pads (`BOOSTS` in `src/arena.js`) take their direction from it.
 - `src/gladiators.js` builds and poses the five characters. `createGame` gives each player one at random (`look`, from `CHARACTERS` in `src/game.js`), never the same one to both.
 - `src/portal.js` draws the portals, including the live view through them.
-- `src/view.js`, `models.js`, `effects.js` and `mesh.js` draw. `src/surface.js` builds the arena's triangles. `src/sound.js` plays the recorded effects in `assets/sfx/` (made with ElevenLabs) and synthesises the rest.
+- `src/guns.js` builds the six guns and the rocket. `src/puffs.js` draws fire and smoke. `src/view.js`, `models.js`, `effects.js` and `mesh.js` draw. `src/surface.js` builds the arena's triangles. `src/sound.js` plays the recorded effects in `assets/sfx/` (made with ElevenLabs) and synthesises the rest.
 - `src/input.js` and `src/main.js` handle controls, HUD and tuning.
 - Movement values, including `jumpAnywhere`, are in `DEFAULTS` in `src/sim.js`.
 

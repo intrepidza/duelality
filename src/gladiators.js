@@ -1,6 +1,7 @@
 // The five characters: TV-gladiator sports armour made of metal, built in code. Each is about 1.85 tall and faces
 // -z with its feet at y = 0. Their names are CHARACTERS in game.js.
 import * as THREE from 'three';
+import { merge } from './mesh.js';
 
 const PI = Math.PI, V = (x, y, z) => new THREE.Vector3(x, y, z);
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
@@ -153,16 +154,7 @@ function body(spec) {
   };
   const finish = () => {
     for (const b in lists) for (const k in lists[b]) {
-      const pos = [], nor = [], index = []; let base = 0;
-      for (const g of lists[b][k]) {
-        const p = g.attributes.position, n = g.attributes.normal;
-        pos.push(...p.array); nor.push(...n.array);
-        if (g.index) for (const i of g.index.array) index.push(i + base); else for (let i = 0; i < p.count; i++) index.push(i + base);
-        base += p.count;
-      }
-      const g = new THREE.BufferGeometry();
-      g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setIndex(index);
-      const mesh = new THREE.Mesh(g); mesh.name = k; // which material it gets
+      const mesh = new THREE.Mesh(merge(lists[b][k])); mesh.name = k; // which material it gets
       bones[b].add(mesh);
     }
     return root;
