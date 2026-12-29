@@ -7,6 +7,7 @@ import { createDeaths, deathBy } from './deaths.js';
 import { gladiator, walk, pose as poseGladiator, arenaReflections } from './gladiators.js';
 import { jet } from './puffs.js';
 import { createEffects } from './effects.js';
+import { createArrivals } from './arrivals.js';
 import { createMarks } from './marks.js';
 import { createPortal, PORTAL } from './portal.js';
 import { createGates, gateColour } from './gates.js';
@@ -194,7 +195,7 @@ export function createView(canvas, w0) {
     relight(scene);
     relight(handScene);
   }
-  const shots = new Map(), fx = createEffects(scene);
+  const shots = new Map(), fx = createEffects(scene), arrivals = createArrivals(scene, fx), moves = new Map(); // moves: spawns and trips to show once the player is seen there
   const deaths = createDeaths(scene, fx);
   function rocket() {
     const g = gun('rocketShot'), flame = jet(0.05, 0.75);
@@ -272,6 +273,20 @@ export function createView(canvas, w0) {
     return stand;
   }
 
+  const ARRIVE = 0.2; // seconds
+  /** An online opponent is drawn a moment late, so a spawn or trip is shown when they are first drawn in the new place. */
+  function showMoves(w, poses, me, seen, dt) {
+    for (const [id, m] of moves) {
+      const p = w.players[id], to = poses[id];
+      m.age += dt;
+      if (p.dead || (m.from && len(add(to.eye, m.from.eye, -1)) < 3 && m.age < ARRIVE)) continue;
+      moves.delete(id);
+      const spot = (pose) => [add(pose.eye, pose.up, -EYE * p.s.size), pose.up, p.s.size, m.colour];
+      arrivals.add(...spot(to), { inside: id === me && !seen });
+      if (m.from && m.trip) arrivals.add(...spot(m.from), { leaving: true });
+    }
+  }
+
   /** poses[i] is player i blended between ticks. behind: metres from the eye to the third-person camera. Returns where the crosshair belongs, in pixels from centre. */
   function render(w, poses, time, dt, { me = 0, alpha = 1, third = false, fov = 90, zoom = false, behind = 3, aside = false } = {}) {
     const cw = canvas.clientWidth, ch = canvas.clientHeight, size = renderer.getSize(new THREE.Vector2());
@@ -308,7 +323,10 @@ export function createView(canvas, w0) {
     runSpins(dt);
     for (const f of fighters.values()) { f.group.visible = f.shadow.visible = false; for (const m of f.flames) m.visible = false; }
     for (const id in burning) burning[id] -= dt;
+    if (match !== w) { match = w; marks.clear(); deaths.clear(); tidy([]); arrivals.clear(); moves.clear(); stood.length = 0; for (const p of w.players) fighter(p.id === me ? 0 : 1, p.look); }
+    showMoves(w, poses, me, third || aside, dt);
     for (const p of w.players) if (!p.dead) stood[p.id] = poses[p.id];
+    arrivals.update(dt);
     deaths.update(dt);
     steps.length = 0;
     for (const p of w.players) {
@@ -373,7 +391,6 @@ export function createView(canvas, w0) {
         else m.userData.from = tail;
       }
     }
-    if (match !== w) { match = w; marks.clear(); deaths.clear(); tidy([]); stood.length = 0; for (const p of w.players) fighter(p.id === me ? 0 : 1, p.look); }
     marks.update(dt);
     fx.update(dt, camera.position);
     const glows = fx.glows([...w.players.filter((p) => burning[p.id] > 0 && !p.dead).map((p) => feet(p.s)), ...w.rockets.filter((r) => !r.ball && !isMissile(r)).map((r) => r.pos)], GLOWS);
@@ -458,12 +475,16 @@ export function createView(canvas, w0) {
     if (event.type === 'warp') for (const p of [event.from, event.pos]) fx.sparks(p, pass(event.owner, p, me), 10, 4, 0.08);
     if (event.type === 'portal') PORTALS.forEach((_, i) => { ripple(portalPoint(i)); const q = portalPoint(i); fx.sparks(add(q, normal(q), 0.6), '#a9dcff', 22, 6, 0.1); fx.burst(add(q, normal(q), 0.4), PORTAL, 2.4); });
     if (event.type === 'travel') { gates.ripple(event.who); w.players[event.who].gates.forEach((g, i) => { if (g) fx.sparks(add(g, normal(g), 0.4), gateColour(event.who === me, i), 16, 5, 0.09); }); }
+    if (event.type === 'spawn' || event.type === 'portal' || event.type === 'travel') {
+      const side = event.who === me ? 0 : 1, trip = event.type !== 'spawn';
+      moves.set(event.who, { from: stood[event.who], trip, age: 0, colour: event.type === 'portal' ? PORTAL : trip ? gateColour(!side, 0) : side ? TEAM[1].glow : '#ffd23c' });
+    }
     if (event.type === 'kill') {
       leaveBody(event, w, me);
       if (deathBy(event.weapon) !== 'lump') { fx.sparks(event.pos, team(event.who).paint, 14, 6, 0.1); fx.sparks(event.pos, team(event.who).glow, 10, 6, 0.08); }
     }
   }
-  return { render, show, steps, clear() { marks.clear(); deaths.clear(); tidy([]); stood.length = 0; }, setLook, setBright };
+  return { render, show, steps, clear() { marks.clear(); deaths.clear(); tidy([]); arrivals.clear(); moves.clear(); stood.length = 0; }, setLook, setBright };
 }
 
 /** The straight parts of a shot's path, between the portals it went through. */
