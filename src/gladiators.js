@@ -1,5 +1,5 @@
 // The five characters: TV-gladiator sports armour in matte metal, built in code from flat faces with hard edges. Each is about 1.85 tall and faces
-// -z with its feet at y = 0. Their names are CHARACTERS in game.js.
+// -z with its feet at y = 0. Their names are CHARACTERS and RETIRED in game.js.
 import * as THREE from 'three';
 import { merge } from './mesh.js';
 

@@ -27,7 +27,8 @@ export const WEAPONS = {
 export const WEAPON_KEYS = Object.keys(WEAPONS);
 export const MAX_HEALTH = 100;
 /** Who a player can be. Looks only: everyone is the same size and speed. Drawn by gladiators.js. */
-export const CHARACTERS = ['gridiron', 'pugil', 'cannonball', 'slipstream', 'centurion'];
+export const CHARACTERS = ['gridiron', 'pugil', 'slipstream', 'centurion'];
+export const RETIRED = ['cannonball']; // nobody can be these any more, but older replays still show them
 const HEAL = 25, HEALTH_RETURN = 15, GUN_RETURN = 10, PICKUP_REACH = 1.3, RESPAWN = 2, SWITCH = 0.25;
 const PUSH = 0.14; // metres per second of knockback per point of damage
 // Explosions throw enemies: a base shove plus lift, so they leave the ground and friction can't stop them.
@@ -60,11 +61,19 @@ const loadout = () => ({
   owned: Object.fromEntries(WEAPON_KEYS.map((k) => [k, k === 'machine' || k === 'gate'])),
 });
 
-/** The seed also picks each player's character, never the same one for both. */
-export function createGame(names, seed = 1) {
+/** Give players the characters they chose. wants: for each player, a character or nothing. Two may choose the same one, but anybody without a choice looks different. */
+export function dress(w, wants) {
+  const chose = (p) => CHARACTERS.includes(wants[p.id]);
+  for (const p of w.players) if (chose(p)) p.look = wants[p.id];
+  for (const p of w.players) if (!chose(p) && w.players.some((o) => o !== p && o.look === p.look)) p.look = CHARACTERS.find((k) => w.players.every((o) => o.look !== k)) ?? p.look;
+}
+
+/** The seed also picks a character for each player who has not chosen one in `wants`, never the same one for both. */
+export function createGame(names, seed = 1, wants = []) {
   const n = CHARACTERS.length, first = seed % n, skip = 1 + (Math.floor(seed / n) % (n - 1));
   const w = { time: 0, seed, rockets: [], grenades: [], drops: [], dropped: 0, events: [], players: [], pickups: PICKUPS.map((p) => ({ ...p, pos: surfacePoint(p), wait: 0 })) };
   names.forEach((name, id) => w.players.push({ id, name, look: CHARACTERS[(first + id * skip) % n], frags: 0, deaths: 0, shots: 0, gates: [null, null], s: spawn(SPAWNS[id ? 5 : 0]), ...loadout() }));
+  dress(w, wants);
   return w;
 }
 

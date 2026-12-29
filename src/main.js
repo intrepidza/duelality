@@ -1,4 +1,5 @@
-import { createView, blend, ZOOM } from './view.js';
+import { createView, blend, ZOOM, TEAM } from './view.js';
+import { portraits } from './portraits.js';
 import { LOOKS } from './looks.js';
 import { createInput } from './input.js';
 import { createSound } from './sound.js';
@@ -6,7 +7,7 @@ import { createMusic, TRACKS } from './music.js';
 import { createBot } from './bot.js';
 import { buildNav } from './nav.js';
 import { createMatch, stepMatch, goalText, cleanName, MATCH, LIMITS } from './match.js';
-import { createGame, stepGame, WEAPONS, WEAPON_KEYS } from './game.js';
+import { createGame, dress, stepGame, WEAPONS, WEAPON_KEYS, CHARACTERS } from './game.js';
 import { look, eye, surfaceOf, TICK, DEFAULTS } from './sim.js';
 import { normal, NORTH, EAST } from './arena.js';
 import { add, mul, dot, cross, len } from './vec.js';
@@ -52,6 +53,9 @@ const me = () => w.players[ME];
 // Your name, kept in this browser and sent only to a friend you play.
 let myName = '';
 try { myName = cleanName(localStorage.getItem('duality-name')); } catch {}
+// The character you chose, or '' for a random one. Kept in this browser too, and sent to a friend you play.
+let myLook = '';
+try { const k = localStorage.getItem('duality-character'); if (CHARACTERS.includes(k)) myLook = k; } catch {}
 const theirName = () => film ? w.players[1 - ME].name : net?.name || (net ? 'Friend' : 'Bot');
 const them = (starts = true) => net?.name || (net ? (starts ? 'Your friend' : 'your friend') : starts ? 'The bot' : 'the bot');
 /** Write both names into the match, and on the screen. */
@@ -66,7 +70,7 @@ const rules = () => net?.rules ?? tune;
 function newMatch() {
   if (net?.role === 'guest') return;
   const alone = !net && tune.bot === 'off';
-  w = createGame(alone ? ['You'] : ['You', 'Rival'], 1 + Math.floor(Math.random() * 1e6));
+  w = createGame(alone ? ['You'] : ['You', 'Rival'], 1 + Math.floor(Math.random() * 1e6), [myLook, net?.look]);
   bot = alone || net ? null : createBot(nav, tune.bot);
   if (!alone) w.match = createMatch();
   if (bot) w.players[1].bot = true;
@@ -164,7 +168,10 @@ function hosting(link) {
   status('Your friend is in the match.');
   say('Your friend joined', 3);
   showNet();
-  const onTell = (m) => { if (m.type === 'name' && net === mine) { mine.name = cleanName(m.name); nameAll(); } };
+  const onTell = (m) => {
+    if (m.type === 'name' && net === mine) { mine.name = cleanName(m.name); nameAll(); }
+    if (m.type === 'character' && net === mine) { mine.look = m.look; dress(mine.duel.w, [myLook, mine.look]); }
+  };
   return { onTell, onMessage: (t) => { if (net === mine) mine.duel.receive(t, clock()); }, onClose: () => { if (net === mine) dropped('Your friend left. The same link still works if they want to come back.'); } };
 }
 async function join() {
@@ -184,6 +191,7 @@ async function join() {
         closeFilm();
         net = mine = { role: 'guest', link, duel: createGuest(link.send), rules: { ...DEFAULTS, ...m.rules }, name: cleanName(m.name) };
         link.tell({ type: 'name', name: myName });
+        link.tell({ type: 'character', look: myLook });
         net.duel.heard = clock();
         joining = null;
         ME = 1;
@@ -322,6 +330,17 @@ $('name').addEventListener('input', (e) => {
   net?.link.tell({ type: 'name', name: myName });
 });
 $('name').addEventListener('keydown', (e) => { if (e.key === 'Enter') e.target.blur(); });
+// Your character. The pictures wait for a quiet moment, so the game itself is ready first.
+$('cast').innerHTML = [...CHARACTERS, ''].map((k) => `<label for="c-${k || 'random'}"><input type="radio" name="character" id="c-${k || 'random'}" value="${k}"${k === myLook ? ' checked' : ''}>${k ? '<img alt="" width="76" height="118">' : ''}<span>${k ? k[0].toUpperCase() + k.slice(1) : 'Random'}</span></label>`).join('');
+$('cast').addEventListener('change', (e) => {
+  myLook = e.target.value;
+  try { localStorage.setItem('duality-character', myLook); } catch {}
+  if (net?.role === 'guest') net.link.tell({ type: 'character', look: myLook }); // the host dresses everyone
+  else dress(w, [myLook, net?.look]);
+});
+(window.requestIdleCallback ?? setTimeout)(() => {
+  try { const shots = portraits(CHARACTERS, TEAM[0], 76, 118); document.querySelectorAll('#cast img').forEach((el, i) => (el.src = shots[i])); } catch (e) { console.warn('No character pictures', e); }
+});
 $('match-type').addEventListener('change', (e) => { tune.match = e.target.value; changed(); });
 $('goal').addEventListener('input', (e) => { tune[tune.match === 'time' ? 'minutes' : 'kills'] = +e.target.value; changed(); });
 $('reset').addEventListener('click', () => { const { bot, match, kills, minutes } = tune; Object.assign(tune, BASE, { bot, match, kills, minutes }); changed(); });

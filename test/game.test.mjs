@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createGame, freshStart, stepGame, hurt, DROP_STAY, ballRadius, WEAPONS, CHARACTERS } from '../src/game.js';
+import { createGame, dress, freshStart, stepGame, hurt, DROP_STAY, ballRadius, WEAPONS, CHARACTERS } from '../src/game.js';
 import { buildNav } from '../src/nav.js';
 import { createBot } from '../src/bot.js';
 import { field, normal, project, surfacePoint, portalPoint, PADS, PAD_RADIUS, BOOSTS, PICKUPS, PORTAL_RADIUS, SPAWNS } from '../src/arena.js';
@@ -350,6 +350,17 @@ test('every character turns up on either side, and two players never share one',
     seen[0].add(a.look); seen[1].add(b.look);
   }
   for (const s of seen) assert.deepEqual([...s].sort(), [...CHARACTERS].sort());
+});
+test('players get the character they chose, and anyone without a choice looks different', () => {
+  const looks = (wants, seed = 1) => createGame(['A', 'B'], seed, wants).players.map((p) => p.look);
+  for (let seed = 1; seed <= 40; seed++) for (const k of CHARACTERS) {
+    const [a, b] = looks([k], seed), [c, d] = looks([null, k], seed);
+    assert.equal(a, k); assert.notEqual(b, k); assert.equal(d, k); assert.notEqual(c, k);
+  }
+  assert.deepEqual(looks(['pugil', 'pugil']), ['pugil', 'pugil']);
+  for (const odd of ['cannonball', '__proto__', '', 7, {}]) assert.ok(looks([odd]).every((k) => CHARACTERS.includes(k)));
+  const w = createGame(['A', 'B'], 1); dress(w, [w.players[1].look]);
+  assert.notEqual(w.players[0].look, w.players[1].look);
 });
 test('plasma balls keep growing until they hit something, and do the same damage however big they are', () => {
   const w = createGame(['A', 'B']), [a, b] = w.players; w.pickups = [];

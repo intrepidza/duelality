@@ -72,6 +72,12 @@ test('what the list shows is right', () => {
   assert.deepEqual(match.meta.players.map((p) => p.frags), match.w.players.map((p) => p.frags));
 });
 
+test('replays from when Cannonball could be played still show them', () => {
+  const r = JSON.parse(match.text);
+  r.players[0].look = 'cannonball';
+  assert.equal(openReplay(JSON.stringify(r)).w.players[0].look, 'cannonball');
+});
+
 test('damaged or hostile replays are refused, or made safe', () => {
   const change = (f) => { const r = JSON.parse(match.text); f(r); return JSON.stringify(r); };
   for (const f of [

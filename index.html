@@ -40,6 +40,11 @@ fieldset{border:0;margin:0;padding:0}legend{padding:0 0 6px}
 #looks label{display:flex;gap:10px;min-height:48px;padding:0 10px;border:2px solid var(--line);border-radius:6px;background:var(--field);font-weight:800;cursor:pointer}
 #looks label:has(:checked){background:var(--pad);border-color:var(--pad);color:var(--ink)}#looks label:has(:focus-visible){outline:3px solid var(--link);outline-offset:2px}
 #looks input{position:absolute;opacity:0;pointer-events:none}#looks i{flex:none;width:34px;height:20px;border-radius:3px}
+#cast{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+#cast label{display:grid;grid-template-columns:1fr;justify-items:center;padding:4px 0 6px;border:2px solid var(--line);border-radius:6px;background:var(--field);font-weight:800;line-height:1.2;cursor:pointer}
+#cast img+span{font-size:15px}#cast label:last-child{grid-column:1/-1;min-height:44px;align-items:center}#cast img{width:100%;height:auto;aspect-ratio:76/118}#cast img:not([src]){visibility:hidden}
+#cast label:hover{border-color:#fff}#cast label:has(:checked){background:var(--pad);border-color:var(--pad);color:var(--ink)}#cast label:has(:focus-visible){outline:3px solid var(--link);outline-offset:2px}
+#cast input{position:absolute;opacity:0;pointer-events:none}
 .row{display:flex;gap:20px;flex-wrap:wrap}
 .row button{background:none;color:var(--link);font-size:18px;min-height:44px;padding:0;text-decoration:underline}
 #hud,#pads{display:none}
@@ -186,6 +191,7 @@ small{font-size:15px}
   <h1><img src="assets/logo.svg" alt="Duelality" width="1516" height="380"></h1>
   <p>Hunt the bot, or a friend, across floor, walls and roof. You run 20% faster on walls, yellow pads throw you to the opposite side, green pads throw you forward, and the blue portals link the two far ends, for you and your shots. Everyone also carries a portal gun: place two portals on any surface and only you can travel between them. To rocket jump, look down, jump and fire a rocket at your feet. It costs some health, and carries you across to the opposite side. Guns and health lie on the floor and the roof, never on the walls.</p>
   <label for="name" id="who">Your name<input id="name" type="text" maxlength="20" autocomplete="nickname" spellcheck="false" placeholder="Shown to your friend and on the scores"></label>
+  <fieldset><legend>Your character</legend><div id="cast"></div></fieldset>
   <button id="start" disabled>Building arena…</button>
   <fieldset class="rule" id="type"><legend>Match type</legend>
     <select id="match-type" aria-label="Match type"><option value="kills">First to a number of kills</option><option value="time">Most kills in a set time</option></select>

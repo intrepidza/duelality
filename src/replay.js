@@ -2,7 +2,7 @@
 // What happened is written down, not the players' commands, so a replay still plays after the rules or the arena's
 // weapons change. Players are noted every EVERY ticks and drawn smoothly in between; events keep their exact tick.
 // Replays come from a public database, so openReplay trusts nothing: it checks everything, and throws if a file is not right.
-import { WEAPON_KEYS, CHARACTERS } from './game.js';
+import { WEAPON_KEYS, CHARACTERS, RETIRED } from './game.js';
 import { cleanName } from './match.js';
 import { TICK, CENTRE, EYE } from './sim.js';
 import { PICKUPS, surfacePoint } from './arena.js';
@@ -132,7 +132,7 @@ export function openReplay(text) {
   const r = JSON.parse(text);
   if (r.format !== FORMAT) bad('made by another version');
   const every = integer(r.every, 1, 50, 'every'), ticks = integer(r.ticks, 0, MAX_TICKS + 50, 'length'), n = Math.floor(ticks / every) + 1, size = number(r.size, 0.5, 4, 'size');
-  const players = list(r.players, 8, 'players').map((p) => ({ name: nameOf(p.name), look: oneOf(p.look, CHARACTERS, 'look') }));
+  const players = list(r.players, 8, 'players').map((p) => ({ name: nameOf(p.name), look: oneOf(p.look, [...CHARACTERS, ...RETIRED], 'look') }));
   if (!players.length || list(r.people, 8, 'people').length !== players.length) bad('players');
   const cols = r.people.map((c) => { if (list(c, WIDE, 'columns').length !== WIDE) bad('columns'); return c.map((v, i) => column(v, n, ...range(i), 'column')); });
   // Pickups are drawn where they are today. If their number changed since, they show as always there.
