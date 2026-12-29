@@ -185,7 +185,7 @@ function fire(w, p, seen) {
 function explode(w, shot, kind, direct) {
   const { damage, splash } = shot.ball ? WEAPONS.plasma.balls[shot.ball - 1] : WEAPONS[kind], by = w.players[shot.owner];
   const at = add(shot.pos, normal(shot.pos), 0.15);
-  w.events.push({ type: 'explode', pos: at, id: shot.id, ball: shot.ball, size: shot.ball && ballRadius(shot) });
+  w.events.push({ type: 'explode', pos: at, id: shot.id, weapon: kind, ball: shot.ball, size: shot.ball && ballRadius(shot) });
   for (const p of w.players) {
     if (p.dead) continue;
     const away = add(centre(p), at, -1), gap = Math.max(len(away) - BODY.radius * p.s.size, 0);

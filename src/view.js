@@ -6,6 +6,7 @@ import { gunsmith, GUN_COLOURS } from './guns.js';
 import { gladiator, pose as poseGladiator, arenaReflections } from './gladiators.js';
 import { jet } from './puffs.js';
 import { createEffects } from './effects.js';
+import { createMarks } from './marks.js';
 import { createPortal, PORTAL } from './portal.js';
 import { createGates, gateColour } from './gates.js';
 import { PADS, PAD_RADIUS, BOOSTS, PORTALS, padPoint, portalPoint, normal, field, project } from './arena.js';
@@ -101,7 +102,8 @@ export function createView(canvas, w0) {
   for (const b of boosts) scene.add(b.group);
   const clock = { value: 0 }, portals = PORTALS.map((_, i) => createPortal(i, clock));
   for (const p of portals) scene.add(p.group);
-  const gates = createGates(scene, clock);
+  const gates = createGates(scene, clock), marks = createMarks(scene);
+  let match = null;
   /** Set off a wave on the wall portal nearest p. */
   const ripple = (p) => portals[p[0] > 0 ? 0 : 1].ripple(p);
   /** A player's shot goes through a portal at p, theirs or a wall one. Returns its colour. */
@@ -283,6 +285,8 @@ export function createView(canvas, w0) {
         else m.userData.from = tail;
       }
     }
+    if (match !== w) { match = w; marks.clear(); }
+    marks.update(dt);
     fx.update(dt, camera.position);
     const glows = fx.glows([...w.players.filter((p) => burning[p.id] > 0 && !p.dead).map((p) => feet(p.s)), ...w.rockets.filter((r) => !r.ball).map((r) => r.pos)], GLOWS);
     arena.glows.value.forEach((u, i) => (glows[i] ? u.set(...glows[i][0], glows[i][1]) : u.set(0, 0, 0, 0)));
@@ -348,10 +352,11 @@ export function createView(canvas, w0) {
         }
         if (via) for (const p of via) fx.sparks(p, pass(event.who, p, me), many ? 1 : 3, 3, 0.05);
         if (event.weapon === 'gate') { fx.sparks(add(to, normal(to), 0.1), tint, event.ok ? 20 : 8, 4, 0.08); if (event.ok) fx.burst(add(to, normal(to), 0.2), tint, 1.4); }
-        else if (hit === null) fx.sparks(add(to, normal(to), 0.05), '#fff0c8', event.weapon === 'sniper' ? 12 : many ? 2 : 4);
+        else if (hit === null) { marks.add(event.weapon, to); fx.sparks(add(to, normal(to), 0.05), '#fff0c8', event.weapon === 'sniper' ? 12 : many ? 2 : 4); }
         else fx.sparks(to, team(hit).paint, many ? 2 : 6, 3);
       }
     }
+    if (event.type === 'explode' && field(event.pos) < 0.8) marks.add(event.weapon, event.pos, event.size);
     if (event.type === 'explode') { if (event.ball) fx.plasma(event.pos, GUN_COLOURS.plasma, Math.max(event.size, WEAPONS.plasma.balls[event.ball - 1].splash)); else fx.explosion(event.pos); }
     if (event.type === 'double') {
       const { s } = w.players[event.who], at = feet(s);
@@ -364,7 +369,7 @@ export function createView(canvas, w0) {
     if (event.type === 'travel') { gates.ripple(event.who); w.players[event.who].gates.forEach((g, i) => { if (g) fx.sparks(add(g, normal(g), 0.4), gateColour(event.who === me, i), 16, 5, 0.09); }); }
     if (event.type === 'kill') { fx.sparks(event.pos, team(event.who).paint, 40, 7, 0.2); fx.sparks(event.pos, team(event.who).glow, 14, 6, 0.12); }
   }
-  return { render, show, setLook, setBright };
+  return { render, show, clear: marks.clear, setLook, setBright };
 }
 
 /** The straight parts of a shot's path, between the portals it went through. */

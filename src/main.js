@@ -313,7 +313,7 @@ const say = (text, seconds = 2) => { $('news').textContent = text; newsFor = sec
 function react(e) {
   const ear = { eye: eye(me().s), up: me().s.up, fwd: me().s.fwd }, mine = e.who === ME;
   const at = e.pos ?? (mine || e.who === undefined ? null : eye(w.players[e.who].s));
-  if (e.type === 'start') { begin(); say('Fight!'); return; }
+  if (e.type === 'start') { begin(); view.clear(); say('Fight!'); return; }
   if (e.type === 'spawn' || e.type === 'portal' || e.type === 'travel') prev[e.who] = snap(w.players[e.who]);
   view.show(e, w, { me: ME, third });
   const deep = e.ball ? 1.25 - e.ball * 0.14 : 1; // bigger plasma balls sound deeper and louder
