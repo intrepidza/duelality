@@ -30,7 +30,7 @@ export function grenade() {
 }
 
 export function plasmaBall(radius) {
-  const { g, part } = builder(), shell = (r, color, opacity) => part(new THREE.SphereGeometry(r, 18, 14), new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false }), 0, 0, 0);
+  const { g, part } = builder(), shell = (r, color, opacity) => part(new THREE.SphereGeometry(r, 40, 28), new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false }), 0, 0, 0);
   part(new THREE.SphereGeometry(radius * 0.6, 16, 12), glow('#fff0fa'), 0, 0, 0);
   shell(radius, GUN_COLOURS.plasma, 0.7);
   shell(radius * 1.35, GUN_COLOURS.plasma, 0.22);

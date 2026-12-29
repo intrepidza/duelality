@@ -13,9 +13,10 @@ export const WEAPONS = {
   sniper: { name: 'Sniper rifle', damage: 70, head: 2, refire: 1.4, spread: 0, start: 0, pickup: 8, max: 20 },
   grenade: { name: 'Grenade launcher', damage: 100, refire: 0.8, speed: 21, lob: 3, fuse: 2.5, splash: 4.5, start: 0, pickup: 8, max: 20 },
   shotgun: { name: 'Shotgun', damage: 8, pellets: 10, refire: 0.9, spread: 0.075, start: 0, pickup: 10, max: 30 },
-  // Four balls, each bigger than the last, then `recharge` seconds before the first again. damage and splash are the biggest ball's.
+  // Four balls, each bigger than the last. In flight each grows without limit, by its starting size again every
+  // `growth` metres and ever faster, or it would look the same size to whoever fired it. Damage stays the same. Then `recharge` seconds before the first again. damage and splash are the biggest ball's.
   plasma: {
-    name: 'Plasma gun', damage: 50, refire: 0.28, speed: 32, splash: 2.75, recharge: 2, start: 0, pickup: 20, max: 60,
+    name: 'Plasma gun', damage: 50, refire: 0.28, speed: 32, splash: 2.75, growth: 5, recharge: 2, start: 0, pickup: 20, max: 60,
     balls: [{ radius: 0.13, damage: 14, splash: 0.9 }, { radius: 0.2, damage: 22, splash: 1.4 }, { radius: 0.3, damage: 34, splash: 2 }, { radius: 0.44, damage: 50, splash: 2.75 }],
   },
   // Harmless. Fire places your first portal and the second button your second. Never runs out.
@@ -32,6 +33,9 @@ const BLAST_SHOVE = 6, BLAST_LIFT = 5;
 const MAX_WARPS = 6; // so nothing can loop between the portals for ever
 const GRENADE_GRAVITY = 22, GRENADE_BOUNCE = 0.5, GRENADE_GRIP = 0.82, GRENADE_RADIUS = 0.12;
 const BODY = { low: 0.4, high: 1.25, radius: 0.42 }, HEAD = { height: 1.62, radius: 0.28 };
+
+/** How big a plasma ball is by now. */
+export const ballRadius = (r) => WEAPONS.plasma.balls[r.ball - 1].radius * (1 + r.flown / WEAPONS.plasma.growth + (r.flown / 15) ** 2);
 
 const guessing = (w) => w.me !== undefined;
 const random = (w) => (w.seed = (w.seed * 16807) % 2147483647) / 2147483647;
@@ -85,7 +89,9 @@ function hitSphere(from, dir, c, r) {
   return q >= 0 && t > 0 ? t : Infinity;
 }
 function hitPlayer(from, dir, s, grow = 0) {
-  const f = feet(s), k = s.size, head = hitSphere(from, dir, add(f, s.up, HEAD.height * k), HEAD.radius * k + grow);
+  const f = feet(s), k = s.size;
+  if (grow && len(add(from, add(f, s.up, CENTRE * k), -1)) < grow + BODY.radius * k) return { t: 0, head: false }; // already touching
+  const head = hitSphere(from, dir, add(f, s.up, HEAD.height * k), HEAD.radius * k + grow);
   let body = Infinity;
   for (let i = 0; i <= 4; i++) body = Math.min(body, hitSphere(from, dir, add(f, s.up, (BODY.low + ((BODY.high - BODY.low) * i) / 4) * k), BODY.radius * k + grow));
   return { t: Math.min(head, body), head: head < body };
@@ -134,7 +140,7 @@ function fire(w, p, seen) {
   if (gun.speed) {
     const shot = { id: p.shots * 2 + p.id, owner: p.id, pos: add(from, dir, 0.5), vel: mul(dir, gun.speed) };
     if (gun.fuse) w.grenades.push({ ...shot, vel: add(shot.vel, p.s.up, gun.lob), up: p.s.up, fuse: gun.fuse });
-    else if (gun.balls) { shot.ball = ++p.balls; p.rest = gun.recharge; w.rockets.push(shot); }
+    else if (gun.balls) { shot.ball = ++p.balls; shot.flown = 0; p.rest = gun.recharge; w.rockets.push(shot); }
     else w.rockets.push(shot);
     w.events.push({ type: 'shot', who: p.id, weapon: p.weapon, from, ball: shot.ball });
     return;
@@ -157,7 +163,7 @@ function fire(w, p, seen) {
 function explode(w, shot, kind, direct) {
   const { damage, splash } = shot.ball ? WEAPONS.plasma.balls[shot.ball - 1] : WEAPONS[kind], by = w.players[shot.owner];
   const at = add(shot.pos, normal(shot.pos), 0.15);
-  w.events.push({ type: 'explode', pos: at, id: shot.id, ball: shot.ball });
+  w.events.push({ type: 'explode', pos: at, id: shot.id, ball: shot.ball, size: shot.ball && ballRadius(shot) });
   for (const p of w.players) {
     if (p.dead) continue;
     const away = add(centre(p), at, -1), gap = Math.max(len(away) - BODY.radius * p.s.size, 0);
@@ -172,7 +178,6 @@ function explode(w, shot, kind, direct) {
 /** Who a rocket or grenade can hit. A guess leaves hits on the other player to the host. */
 const targets = (w, shot) => w.players.filter((p) => p.id !== shot.owner && !p.dead && (!guessing(w) || p.id === w.me));
 
-/** Rockets and plasma balls fly straight. */
 /** Send a rocket, ball or grenade out of the other portal, keeping its velocity. */
 function warp(w, shot, gap) {
   const from = shot.pos;
@@ -181,9 +186,20 @@ function warp(w, shot, gap) {
   w.events.push({ type: 'warp', owner: shot.owner, from, pos: shot.pos });
 }
 
+/**
+ * Rockets and plasma balls fly straight. A ball meets walls with its starting size, so it can swell without bursting on
+ * the floor it flies along, but it meets players with its full size, if nothing solid stands between them and its middle.
+ */
 function moveRocket(w, r, dt) {
   const dir = norm(r.vel), dist = len(r.vel) * dt, grow = r.ball ? WEAPONS.plasma.balls[r.ball - 1].radius : 0;
-  const hit = trace({ players: targets(w, r) }, r.pos, dir, null, {}, grow);
+  const hit = trace({ players: r.ball ? [] : targets(w, r) }, r.pos, dir, null, {}, grow);
+  if (r.ball) {
+    for (const p of targets(w, r)) {
+      const h = hitPlayer(r.pos, dir, p.s, canSee(r.pos, centre(p)) ? ballRadius(r) : grow);
+      if (h.t < hit.t) Object.assign(hit, { t: h.t, player: p });
+    }
+    r.flown += Math.min(hit.t, dist);
+  }
   r.pos = add(r.pos, dir, Math.max(0, Math.min(hit.t, dist)));
   if (hit.t > dist) return true;
   if (!hit.player && !(r.warps >= MAX_WARPS) && atPortal(r.pos, grow + 0.1)) { warp(w, r, grow + 0.05); return true; }

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createGame, stepGame, hurt, WEAPONS, CHARACTERS } from '../src/game.js';
+import { createGame, stepGame, hurt, ballRadius, WEAPONS, CHARACTERS } from '../src/game.js';
 import { buildNav } from '../src/nav.js';
 import { createBot } from '../src/bot.js';
 import { field, normal, project, surfacePoint, portalPoint, PADS, PAD_RADIUS, BOOSTS, PICKUPS, PORTAL_RADIUS, SPAWNS } from '../src/arena.js';
@@ -279,4 +279,19 @@ test('every character turns up on either side, and two players never share one',
     seen[0].add(a.look); seen[1].add(b.look);
   }
   for (const s of seen) assert.deepEqual([...s].sort(), [...CHARACTERS].sort());
+});
+test('plasma balls keep growing until they hit something, and do the same damage however big they are', () => {
+  const w = createGame(['A', 'B']), [a, b] = w.players; w.pickups = [];
+  place(a, 30, 13, -1, [-1, 0, 0]); place(b, 12, 16, -1, [1, 0, 0]);
+  a.weapon = 'plasma'; a.owned.plasma = true; a.ammo.plasma = 1; a.s.pitch = 0;
+  stepGame(w, [shoot, idle], TICK);
+  const sizes = []; let burst = null, hurtBy = null;
+  for (let i = 0; i < 2 / TICK && !burst; i++) { for (const e of stepGame(w, [idle, idle], TICK)) { if (e.type === 'explode') burst = e; if (e.type === 'hurt') hurtBy = e; } if (w.rockets[0]) sizes.push(ballRadius(w.rockets[0])); }
+  assert.ok(Math.abs(sizes[0] - WEAPONS.plasma.balls[0].radius) < 0.02);
+  assert.ok(sizes.every((s, i) => !i || s > sizes[i - 1])); assert.ok(sizes.at(-1) > sizes[0] * 3);
+  assert.ok(burst.pos[0] < 9, 'the small ball passes 3 m to the side'); assert.equal(hurtBy, null);
+  // The biggest ball, aimed the same way, has grown enough to catch them.
+  a.balls = 3; a.rest = 1; a.ammo.plasma = 1; a.cool = 0; a.weapon = 'plasma'; place(a, 30, 13, -1, [-1, 0, 0]);
+  for (const c of [shoot, ...Array(200).fill(idle)]) for (const e of stepGame(w, [c, idle], TICK)) if (e.type === 'hurt') hurtBy ??= e;
+  assert.equal(hurtBy?.damage, WEAPONS.plasma.balls[3].damage);
 });

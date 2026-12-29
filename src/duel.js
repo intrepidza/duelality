@@ -5,7 +5,7 @@ import { createGame, stepGame, WEAPON_KEYS, CHARACTERS } from './game.js';
 import { eye, TICK, EYE, CENTRE } from './sim.js';
 import { add, len, lerp, norm, flat } from './vec.js';
 
-export const PROTOCOL = 5; // raise when messages change, so two different versions refuse to play
+export const PROTOCOL = 6; // raise when messages change, so two different versions refuse to play
 const SNAPSHOT_EVERY = 3; // ticks
 const RESEND = 14; // recent commands repeated in every message, to ride out losses
 const REMEMBER = 50; // ticks of history the host can look back through for a guest's shot
@@ -65,7 +65,7 @@ export function createHost(w, match, send) {
       if (events.length > 80) events = events.slice(-80);
       if (tick % SNAPSHOT_EVERY === 0) send(encode({
         k: 's', m: match, t: tick, n: done, p: w.players.map(packPlayer), e: events, i: w.pickups.map((p) => p.wait && +p.wait.toFixed(1) + 0.1),
-        r: w.rockets.map((r) => [r.id, r.owner, r.pos, r.vel, r.ball, r.warps]), g: w.grenades.map((g) => [g.id, g.owner, g.pos, g.vel, g.up, g.fuse, g.warps]),
+        r: w.rockets.map((r) => [r.id, r.owner, r.pos, r.vel, r.ball, r.warps, r.flown]), g: w.grenades.map((g) => [g.id, g.owner, g.pos, g.vel, g.up, g.fuse, g.warps]),
       }));
       return out;
     },
@@ -109,7 +109,7 @@ export function createGuest(send) {
       const before = w.players[ME].s;
       w.players.forEach((p, i) => Object.assign(p, people[i]));
       m.i.forEach((wait, i) => (w.pickups[i].wait = wait));
-      w.rockets = m.r.map(([id, owner, pos, vel, ball, warps]) => ({ id, owner, pos, vel, ball: ball ?? undefined, warps: warps ?? 0 }));
+      w.rockets = m.r.map(([id, owner, pos, vel, ball, warps, flown]) => ({ id, owner, pos, vel, ball: ball ?? undefined, warps: warps ?? 0, flown: flown ?? 0 }));
       w.grenades = m.g.map(([id, owner, pos, vel, up, fuse, warps]) => ({ id, owner, pos, vel, up, fuse, warps: warps ?? 0 }));
       for (const c of pending) stepGame(w, [null, c], TICK, tune);
       place();

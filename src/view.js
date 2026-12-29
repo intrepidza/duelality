@@ -12,7 +12,7 @@ import { PADS, PAD_RADIUS, BOOSTS, PORTALS, padPoint, portalPoint, normal, field
 import { add, mul, dot, cross, len, lerp, norm, flat } from './vec.js';
 import { EYE, TICK, eye, feet } from './sim.js';
 import { LOOKS, arenaMaterials } from './looks.js';
-import { trace, WEAPONS, WEAPON_KEYS } from './game.js';
+import { trace, ballRadius, WEAPONS, WEAPON_KEYS } from './game.js';
 
 const PAD = '#ffd23c', BOOST = '#c6ff4a';
 // Lamps hang at mid-height so the floor and the roof are lit alike.
@@ -240,7 +240,14 @@ export function createView(canvas, w0) {
       m.position.set(...at);
       if (lobbed) { m.rotateX(dt * len(r.vel) * 0.8); m.rotateZ(dt * 2); }
       else m.lookAt(...add(at, r.vel, -1));
-      if (r.ball) m.scale.setScalar(1 + Math.sin(time * 40 + r.id) * 0.07);
+      if (r.ball) {
+        // As it swells it thins out, so a huge one still lets you see the room behind it.
+        const grown = ballRadius(r) / WEAPONS.plasma.balls[r.ball - 1].radius, [core, shell, haze] = m.children;
+        m.scale.setScalar(grown * (1 + Math.sin(time * 40 + r.id) * 0.05));
+        core.scale.setScalar(grown ** -0.6);
+        shell.material.opacity = 0.3 + 0.4 / grown;
+        haze.material.opacity = 0.1 + 0.12 / grown;
+      }
       else if (lobbed) { if ((m.userData.puff -= dt) <= 0 && dt) { m.userData.puff = 0.05; fx.smoke(at, 0.6); } }
       else {
         const tail = add(at, norm(r.vel), -0.7), { from } = m.userData;
@@ -314,7 +321,7 @@ export function createView(canvas, w0) {
         else fx.sparks(to, team(hit).paint, many ? 2 : 6, 3);
       }
     }
-    if (event.type === 'explode') { if (event.ball) fx.plasma(event.pos, GUN_COLOURS.plasma, WEAPONS.plasma.balls[event.ball - 1].splash); else fx.explosion(event.pos); }
+    if (event.type === 'explode') { if (event.ball) fx.plasma(event.pos, GUN_COLOURS.plasma, Math.max(event.size, WEAPONS.plasma.balls[event.ball - 1].splash)); else fx.explosion(event.pos); }
     if (event.type === 'double') {
       const { s } = w.players[event.who], at = feet(s);
       burning[event.who] = JET;
