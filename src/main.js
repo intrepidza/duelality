@@ -653,11 +653,11 @@ $('replays-back').addEventListener('click', () => showReplays(false));
 $('replays-more').addEventListener('click', () => list(true));
 replays.send(); // any left from last time
 
-// The title screen: the latest replay plays over and over behind the logo, until a click brings up the menu.
+// The title screen: the latest replay plays over and over behind the logo, seen from the side of the arena, until a click brings up the menu.
 const testing = new URLSearchParams(location.search).get('test');
 let intro = testing === null || testing === 'title';
-const CUT = 10, REST = 2; // seconds on one player before showing the other, and on the last moment before starting over
-let onScreen = 0, ended = 0;
+const REST = 2; // seconds on the last moment before starting over
+let ended = 0;
 /** Two bots fighting for as long as anyone watches, shown when there is no replay. Has what the title needs of a replay. */
 function botShow() {
   const show = createGame(['Bot', 'Bot'], 1 + Math.floor(Math.random() * 1e6)), minds = show.players.map(() => createBot(nav, 'hard'));
@@ -672,7 +672,7 @@ function botShow() {
 function showIntro(f, title = '') {
   closeFilm();
   putOn(f);
-  onScreen = ended = 0;
+  ended = 0;
   $('title-film').textContent = title;
   document.body.classList.add('rolling');
 }
@@ -693,7 +693,6 @@ async function startIntro() {
 function runIntro(dt) {
   if (film.over) { if ((ended += dt) > REST) { ended = 0; seekFilm(0); } return; }
   film.advance(dt, react);
-  if ((onScreen += dt) > CUT) { onScreen = 0; watchPlayer((ME + 1) % w.players.length); }
 }
 function endIntro() {
   intro = false;
@@ -723,7 +722,7 @@ function draw(dt) {
   if (film) {
     const poses = w.players.map(snap), moving = rolling || film.over ? dt * (film.over ? 1 : pace) : 0;
     sound.rockets(rolling && !film.over ? w.rockets.filter((r) => !r.ball) : [], poses[ME]);
-    hud(moving, view.render(w, poses, time, moving, { me: ME, third, behind: intro ? 5 : tune.behind, fov: tune.fov }));
+    hud(moving, view.render(w, poses, time, moving, { me: ME, third, behind: tune.behind, fov: tune.fov, aside: intro }));
     filmBar();
     return;
   }

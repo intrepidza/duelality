@@ -241,14 +241,28 @@ export function createView(canvas, w0) {
     f.shadow.quaternion.setFromUnitVectors(V([0, 0, 1]), V(n));
   }
 
+  // The view from the side: outside the arena, looking north through its near wall, which can't be seen from behind.
+  // Both sides of the fight stay in the picture, floor at the bottom and roof at the top.
+  const SIDE_FOV = 35, SIDE_ROOM = [4, 13.5]; // metres kept clear around each player, across, and up: enough for the roof to show below the logo
+  let stand = null;
+  function fromSide(poses, dt) {
+    const up = Math.tan((SIDE_FOV * Math.PI) / 360), across = up * camera.aspect, xs = poses.map((p) => p.eye[0]);
+    const x = (Math.min(...xs) + Math.max(...xs)) / 2;
+    const z = Math.min(120, Math.max(36, ...poses.map(({ eye: e }) => e[2] + Math.max(SIDE_ROOM[1] / up, (Math.abs(e[0] - x) + SIDE_ROOM[0]) / across))));
+    stand = stand ? lerp(stand, [x, 0, z], 1 - Math.exp(-dt * 1.6)) : [x, 0, z];
+    return stand;
+  }
+
   /** poses[i] is player i blended between ticks. behind: metres from the eye to the third-person camera. Returns where the crosshair belongs, in pixels from centre. */
-  function render(w, poses, time, dt, { me = 0, alpha = 1, third = false, fov = 90, zoom = false, behind = 3 } = {}) {
+  function render(w, poses, time, dt, { me = 0, alpha = 1, third = false, fov = 90, zoom = false, behind = 3, aside = false } = {}) {
     const cw = canvas.clientWidth, ch = canvas.clientHeight, size = renderer.getSize(new THREE.Vector2());
     if (size.x !== cw || size.y !== ch) renderer.setSize(cw, ch, false);
     zoomed += ((zoom ? ZOOM : 1) - zoomed) * Math.min(1, dt * 18);
     distance = third ? distance + (behind - distance) * Math.min(1, dt * 14) : 0.6; // glides, and pulls out from your eyes
     camera.aspect = handCam.aspect = cw / ch;
-    camera.fov = (Math.atan(Math.tan((fov * Math.PI) / 360) / zoomed) * 360) / Math.PI;
+    camera.fov = aside ? SIDE_FOV : (Math.atan(Math.tan((fov * Math.PI) / 360) / zoomed) * 360) / Math.PI;
+    if (aside) camera.setViewOffset(cw, ch, 0, -ch * 0.07, cw, ch); // a little lower, midway between the logo and the button
+    else if (camera.view) { camera.clearViewOffset(); stand = null; }
     camera.updateProjectionMatrix();
     handCam.updateProjectionMatrix();
 
@@ -256,14 +270,16 @@ export function createView(canvas, w0) {
     const dir = add(mul(fwd, Math.cos(pitch)), up, Math.sin(pitch)), top = add(mul(up, Math.cos(pitch)), fwd, -Math.sin(pitch));
     let cam = pose.eye;
     const outside = third || mine.dead > 0;
-    if (outside) {
+    if (aside) cam = fromSide(poses, dt);
+    else if (outside) {
       const back = norm(add(add(mul(dir, -1), top, 0.22), right, 0.22));
       for (let d = 0; d < (third ? distance : behind) && field(add(cam, back, 0.15)) > 0.3; d += 0.15) cam = add(cam, back, 0.15);
     }
     camera.position.set(...cam);
     // While you are dead, the camera turns to watch what became of you.
     const body = mine.dead > 0 && deaths.of(me);
-    if (body) {
+    if (aside) camera.quaternion.identity();
+    else if (body) {
       const to = norm(lerp(dir, norm(add(body.focus, cam, -1)), 1 - Math.exp(-body.age * 5))), side = norm(cross(to, top));
       aim(camera, side, cross(side, to), mul(to, -1));
     } else aim(camera, right, top, mul(dir, -1));
@@ -351,7 +367,7 @@ export function createView(canvas, w0) {
     muzzle = [h[0] * narrow * spread, (h[1] + 0.03) * spread, h[2] - g.userData.muzzle * HELD_SCALE];
     if (!outside) { renderer.clearDepth(); renderer.render(handScene, handCam); }
 
-    if (!third) return [0, 0];
+    if (!third || aside) return [0, 0];
     const hit = trace(w, pose.eye, dir, mine), v = V(add(pose.eye, dir, hit.t)).project(camera);
     return [(v.x * cw) / 2, (-v.y * ch) / 2];
   }
