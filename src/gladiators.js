@@ -422,7 +422,7 @@ export function gladiator(key, colours, envMap) {
   root.traverse((o) => { if (o.isMesh) o.material = mats[o.name]; else if (o.name) bones[o.name] = o; });
   const hands = new THREE.Group();
   bones.spine.add(hands);
-  return { root, bones, hands, key, run: 0, air: 0, stride: 0, way: [0, -1] };
+  return { root, bones, hands, mats, key, run: 0, air: 0, stride: 0, way: [0, -1] };
 }
 
 /** The arena as polished metal sees it: red floor, cream walls, blue roof and lamps. */
@@ -450,6 +450,14 @@ function limb(upper, lower, l1, l2, target, pole, sign) {
   const f = d.clone().multiplyScalar(L).sub(joint).normalize(), x = u.clone().cross(f).multiplyScalar(sign).normalize(), y = u.clone().negate();
   upper.quaternion.setFromRotationMatrix(M.makeBasis(x, y, x.clone().cross(y)));
   lower.rotation.set(sign * Math.acos(clamp(u.dot(f), -1, 1)), 0, 0);
+}
+/** Where each joint ends up when the body lies dead, as [bone, turn]. back: lying on its back; yaw: which way the chest turns. */
+export function limp(g, back, yaw) {
+  const q = (x, y, z) => new THREE.Quaternion().setFromEuler(E.set(x, y, z)), s = back ? -1 : 1, b = g.bones;
+  return [[b.spine, q(0, yaw, 0)], [b.head, q(back ? -0.12 : -0.25, 0.55, 0.1)],
+    [b.upperR, q(0.12 * s, 0, 1.15)], [b.lowerR, q(0.3, 0, 0)], [b.upperL, q(0.12 * s, 0, back ? -0.7 : -2.1)], [b.lowerL, q(0.35, 0, 0)],
+    [b.thighR, q(0.02, 0, 0.2)], [b.shinR, q(-0.08, 0, 0)], [b.thighL, q(back ? 0.6 : 0.05, 0, -0.26)], [b.shinL, q(back ? -1.05 : -0.1, 0, 0)],
+    [b.footR, q(-0.5, -0.5, 0)], [b.footL, q(back ? 0 : -0.7, 0.4, 0)]];
 }
 const STANCE = { gridiron: 1.15, pugil: 1.05, cannonball: 1.35, slipstream: 0.95, centurion: 1.05 };
 // Everyone stands side-on with the gun out past their right side, so it shows from behind as well as from the front.

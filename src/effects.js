@@ -35,6 +35,8 @@ export function createEffects(scene) {
     sparks(at, colour, count, speed = 4, size = 0.06) {
       for (let i = 0; i < count; i++) spawn(CUBE, colour, at, { life: 0.25 + Math.random() * 0.3, size: [size, 0.01], opacity: [1, 0.6], vel: jitter(speed) });
     },
+    /** A soft ring of dust where something heavy lands. */
+    dust(at, up) { for (let i = 0; i < 7; i++) puffs.add(add(at, jitter(0.4)), { life: 0.5 + Math.random() * 0.3, size: [0.15, 0.5], opacity: 0.22, vel: add(jitter(1.2), up, 0.5), drag: 4, colour: '#c9ab8e' }); },
     smoke: (at, k = 1) => puffs.add(add(at, jitter(0.04)), { life: 0.7, size: [0.07 * k, 0.32 * k], opacity: 0.4, vel: jitter(0.3) }),
     /** The rocket's wake from one point to the next: flame licking off the nozzle, then a rope of smoke. Seen end-on it
         is thinner, or your own rockets would hide what you are aiming at. */

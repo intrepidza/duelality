@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { arenaGeometry } from './mesh.js';
 import { healthKit, grenade, plasmaBall } from './models.js';
 import { gunsmith, GUN_COLOURS } from './guns.js';
+import { createDeaths, deathBy } from './deaths.js';
 import { gladiator, pose as poseGladiator, arenaReflections } from './gladiators.js';
 import { jet } from './puffs.js';
 import { createEffects } from './effects.js';
@@ -132,6 +133,24 @@ export function createView(canvas, w0) {
     }
     return fighters.get(key);
   }
+  const stood = []; // where each player was last seen alive
+  let blast = null;
+  /** Leave a body where a player died. */
+  function leaveBody({ who, by, weapon }, w, me) {
+    const p = w.players[who], { s } = p, side = who === me ? 0 : 1, size = s.size, last = stood[who];
+    const at = last && len(add(last.eye, eye(s), -1)) < 2 ? last : { eye: eye(s), up: s.up, fwd: s.fwd, pitch: s.pitch };
+    const group = new THREE.Group(), body = gladiator(p.look, TEAM[side], reflections), held = gun(p.weapon), old = fighters.get(side + p.look);
+    shine(side, body); relight(body.root); relight(held);
+    group.add(body.root); body.hands.add(held);
+    group.position.set(...add(at.eye, at.up, -EYE * size)); group.scale.setScalar(size);
+    aim(group, cross(at.fwd, at.up), at.up, mul(at.fwd, -1));
+    if (old) for (const k of ['run', 'air', 'stride', 'way']) body[k] = old.body[k];
+    const speed = len(s.vel);
+    poseGladiator(body, 0, 0, { speed, grounded: s.mode === 'ground', pitch: at.pitch, weapon: p.weapon });
+    const away = flat(add(s.pos, w.players[by].s.pos, -1), at.up);
+    const kind = deathBy(weapon);
+    deaths.add(kind, who, { group, body, gun: held }, { look: p.look, size, up: at.up, fwd: at.fwd, vel: mul(s.vel, Math.min(1, 11 / (speed + 0.01))), push: norm(by === who || len(away) < 0.1 ? mul(at.fwd, -1) : away), blast: kind === 'bits' ? blast : null });
+  }
   let style = LOOKS.stripes;
   /** Your opponent's armour and suit shine a little in a dark arena. */
   function shine(side, body) {
@@ -159,6 +178,7 @@ export function createView(canvas, w0) {
     relight(handScene);
   }
   const shots = new Map(), fx = createEffects(scene);
+  const deaths = createDeaths(scene, fx);
   function rocket() {
     const g = gun('rocketShot'), flame = jet(0.05, 0.75);
     flame.position.z = 0.17;
@@ -241,13 +261,20 @@ export function createView(canvas, w0) {
       for (let d = 0; d < (third ? distance : behind) && field(add(cam, back, 0.15)) > 0.3; d += 0.15) cam = add(cam, back, 0.15);
     }
     camera.position.set(...cam);
-    aim(camera, right, top, mul(dir, -1));
+    // While you are dead, the camera turns to watch what became of you.
+    const body = mine.dead > 0 && deaths.of(me);
+    if (body) {
+      const to = norm(lerp(dir, norm(add(body.focus, cam, -1)), 1 - Math.exp(-body.age * 5))), side = norm(cross(to, top));
+      aim(camera, side, cross(side, to), mul(to, -1));
+    } else aim(camera, right, top, mul(dir, -1));
     camera.updateMatrixWorld();
 
     clock.value = time;
     runSpins(dt);
     for (const f of fighters.values()) { f.group.visible = f.shadow.visible = false; for (const m of f.flames) m.visible = false; }
     for (const id in burning) burning[id] -= dt;
+    for (const p of w.players) if (!p.dead) stood[p.id] = poses[p.id];
+    deaths.update(dt);
     for (const p of w.players) if (!p.dead && (p.id !== me || third)) drawFighter(fighter(p.id === me ? 0 : 1, p.look), p, poses[p.id], time + p.id, dt);
     for (const p of pads) p.rings.forEach((r, i) => {
       const t = (time * 0.7 + i / 4) % 1;
@@ -294,7 +321,7 @@ export function createView(canvas, w0) {
         else m.userData.from = tail;
       }
     }
-    if (match !== w) { match = w; marks.clear(); }
+    if (match !== w) { match = w; marks.clear(); deaths.clear(); stood.length = 0; for (const p of w.players) fighter(p.id === me ? 0 : 1, p.look); }
     marks.update(dt);
     fx.update(dt, camera.position);
     const glows = fx.glows([...w.players.filter((p) => burning[p.id] > 0 && !p.dead).map((p) => feet(p.s)), ...w.rockets.filter((r) => !r.ball).map((r) => r.pos)], GLOWS);
@@ -365,6 +392,7 @@ export function createView(canvas, w0) {
         else fx.sparks(to, team(hit).paint, many ? 2 : 6, 3);
       }
     }
+    if (event.type === 'explode') blast = event.pos;
     if (event.type === 'explode' && field(event.pos) < 0.8) marks.add(event.weapon, event.pos, event.size);
     if (event.type === 'explode') { if (event.ball) fx.plasma(event.pos, GUN_COLOURS.plasma, Math.max(event.size, WEAPONS.plasma.balls[event.ball - 1].splash)); else fx.explosion(event.pos); }
     if (event.type === 'double') {
@@ -376,9 +404,12 @@ export function createView(canvas, w0) {
     if (event.type === 'warp') for (const p of [event.from, event.pos]) fx.sparks(p, pass(event.owner, p, me), 10, 4, 0.08);
     if (event.type === 'portal') PORTALS.forEach((_, i) => { ripple(portalPoint(i)); const q = portalPoint(i); fx.sparks(add(q, normal(q), 0.6), '#a9dcff', 22, 6, 0.1); fx.burst(add(q, normal(q), 0.4), PORTAL, 2.4); });
     if (event.type === 'travel') { gates.ripple(event.who); w.players[event.who].gates.forEach((g, i) => { if (g) fx.sparks(add(g, normal(g), 0.4), gateColour(event.who === me, i), 16, 5, 0.09); }); }
-    if (event.type === 'kill') { fx.sparks(event.pos, team(event.who).paint, 40, 7, 0.2); fx.sparks(event.pos, team(event.who).glow, 14, 6, 0.12); }
+    if (event.type === 'kill') {
+      leaveBody(event, w, me);
+      if (deathBy(event.weapon) !== 'lump') { fx.sparks(event.pos, team(event.who).paint, 14, 6, 0.1); fx.sparks(event.pos, team(event.who).glow, 10, 6, 0.08); }
+    }
   }
-  return { render, show, clear: marks.clear, setLook, setBright };
+  return { render, show, clear() { marks.clear(); deaths.clear(); stood.length = 0; }, setLook, setBright };
 }
 
 /** The straight parts of a shot's path, between the portals it went through. */
