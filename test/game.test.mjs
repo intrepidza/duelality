@@ -160,15 +160,21 @@ test('a press just before landing is still a hop, and gives the double jump back
   while (s.mode === 'ground' || s.pressed < 0.2) step(s, { ...idle, jump: s.mode === 'ground' }, TICK);
   assert.equal(step(s, { ...idle, jump: true }, TICK), 'double');
 });
-test('forward pads throw you the way they point and set you down on the same side', () => {
-  for (const pad of BOOSTS) {
-    const s = spawn([pad.x, pad.z, pad.side]); let hits = 0, top = 0, t = 0;
-    for (; t < 2 && !(hits && s.mode === 'ground'); t += TICK) { if (step(s, idle, TICK) === 'boost') hits++; top = Math.max(top, field(s.pos)); }
-    const moved = add(s.pos, surfacePoint(pad), -1);
-    assert.equal(hits, 1);
-    assert.ok(dot(moved, pad.dir) > 10 && Math.abs(moved[0]) < 1.5, `moved ${moved}`);
-    assert.ok(top > 1 && top < 4, `top ${top}`);
-    assert.equal(surfaceOf(normal(s.pos)), pad.side < 0 ? 'Floor' : 'Roof');
+test('forward pads throw you on to the middle of the wall they face, where you stay on your feet', () => {
+  for (const pad of BOOSTS) for (const off of [-1, 0, 1]) for (const forward of [0, 1]) {
+    const s = spawn([pad.x, pad.z + off, pad.side]); s.fwd = [...pad.dir];
+    let hits = 0, landed = null;
+    for (let t = 0; t < 2 && !landed; t += TICK) {
+      const e = step(s, { ...idle, forward }, TICK);
+      if (e === 'boost') hits++;
+      if (e === 'land') landed = [...s.pos];
+      assert.ok(field(s.pos) > -0.05 && field(eye(s)) > 0.25);
+    }
+    assert.equal(hits, 1); assert.ok(landed, 'landed');
+    assert.ok(landed[2] * pad.dir[2] > 28 && Math.abs(landed[1]) < 2.5, `landed at ${landed}`);
+    assert.equal(surfaceOf(normal(s.pos)), 'Wall');
+    for (let t = 0; t < 2; t += TICK) step(s, idle, TICK); // let go of the keys and you stop there
+    assert.equal(surfaceOf(normal(s.pos)), 'Wall'); assert.equal(s.mode, 'ground'); assert.ok(len(s.vel) < 0.1 && !s.thrown);
   }
 });
 test('characters scale: a bigger body is hit where a small one is missed', () => {

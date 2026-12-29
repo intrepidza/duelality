@@ -14,7 +14,7 @@ export const CENTRE = 0.9; // body centre above the feet; pad flips turn around 
 export const DEFAULTS = {
   speed: 15, accel: 10, airAccel: 1, friction: 6, stopSpeed: 3,
   gravity: 25, jump: 8.4, padSpeed: 30, maxSpeed: 28,
-  boostSpeed: 22, boostLift: 9, // forward pads: along the pad's direction, and off the surface
+  boostSpeed: 50, boostLift: 18, // forward pads: along the pad's direction, and off the surface. Lands you half way up the end wall
   wallBoost: 0.2, // extra run speed on walls: 0.2 is 20% faster
   // Every hop needs its own press. Pressed up to hopEarly seconds before landing it fires on touchdown;
   // friction starts hopLate seconds after landing. Between those, a hop keeps all its speed.
@@ -34,6 +34,7 @@ export const spawn = ([x, z, side] = SPAWNS[0]) => ({
   portal: -1, // portal you came out of, ignored until stepped off
   gate: -1, // portal-gun portal you came out of, ignored until stepped off
   turns: 0, // times a portal or respawn has turned you round
+  thrown: false, // going faster than maxSpeed because a forward pad threw you?
   pad: -1, // pad last used, ignored until stepped off
 });
 
@@ -215,7 +216,8 @@ export function step(s, cmd, dt, t = DEFAULTS, gates = null) {
     }
   }
   const v = len(s.vel);
-  if (v > t.maxSpeed) s.vel = mul(s.vel, t.maxSpeed / v);
+  if (v <= t.maxSpeed) s.thrown = false;
+  else if (!s.thrown) s.vel = mul(s.vel, t.maxSpeed / v);
   turnUp(s, n, Math.acos(Math.max(-1, Math.min(1, dot(s.up, n)))) * (1 - Math.exp(-18 * dt)));
   clearEyes(s);
 
@@ -244,6 +246,7 @@ export function step(s, cmd, dt, t = DEFAULTS, gates = null) {
       n = normal(s.pos);
       s.vel = add(mul(norm(flat(dir, n)), t.boostSpeed), n, t.boostLift);
       s.mode = 'air';
+      s.thrown = true;
       return 'boost';
     }
     const away = [0, -PADS[pad].side, 0];
