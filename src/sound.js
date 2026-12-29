@@ -9,7 +9,7 @@ const RECORDED = {
   // A clear ring on top, so a hit is never missed. A headshot rings higher and louder.
   hit: [['hit'], 0.85, 0.05, ['ping', 0.3, 0.7]], head: [['head'], 1, 0.02, ['ping', 0.75, 1]],
   jump: [['jump'], 0.25, 0.08], double: [['jet'], 0.5, 0.05], land: [['land'], 0.3, 0.1], pad: [['pad'], 0.45, 0.03], boost: [['boost'], 0.5, 0.04],
-  step: [['step1', 'step2', 'step3', 'step4', 'step5', 'step6'], 1.5, 0.07],
+  step: [['step1', 'step2', 'step3', 'step4', 'step5', 'step6'], 0.75, 0.07],
   // Voices, louder the worse it gets.
   grunt: [['grunt1', 'grunt2'], 0.4, 0.05], pain: [['pain1', 'pain2'], 0.62, 0.05], cry: [['cry1', 'cry2'], 0.85, 0.04], shout: [['shout1', 'shout2'], 1, 0.03],
   sudden: [['ping'], 0.8, 0],
