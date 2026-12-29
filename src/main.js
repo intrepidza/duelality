@@ -251,7 +251,7 @@ const input = createInput(canvas, { jump: $('jump'), fire: $('fire') }, {
     if (code === 'KeyV') third = !third;
     if (code === 'KeyQ') cycle(1);
     if (/^Digit[1-7]$/.test(code)) pick = WEAPON_KEYS[code[5] - 1];
-    if (code === 'Enter') toggleFull();
+    if (code === 'KeyF') toggleFull();
     if (code === 'KeyP' || code === 'Escape') pause();
   },
 });

@@ -72,7 +72,7 @@ export function createInput(canvas, buttons, { active, onLook, onKey, onWheel })
       let forward = stick.forward, right = stick.right;
       for (const k of keys) if (MOVE[k]) { forward += MOVE[k][0]; right += MOVE[k][1]; }
       const clamp = (v) => Math.max(-1, Math.min(1, v));
-      return { forward: clamp(forward), right: clamp(right), jump: keys.has('Space') || held.jump, fire: mouse.fire || keys.has('KeyF') || held.fire };
+      return { forward: clamp(forward), right: clamp(right), jump: keys.has('Space') || held.jump, fire: mouse.fire || held.fire };
     },
   };
 }
