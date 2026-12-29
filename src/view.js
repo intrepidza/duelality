@@ -7,7 +7,7 @@ import { createEffects } from './effects.js';
 import { createPortal, PORTAL } from './portal.js';
 import { PADS, PAD_RADIUS, BOOSTS, PORTALS, padPoint, portalPoint, normal, field, project } from './arena.js';
 import { add, mul, dot, cross, len, lerp, norm, flat } from './vec.js';
-import { EYE, TICK, eye } from './sim.js';
+import { EYE, TICK, eye, feet } from './sim.js';
 import { trace, WEAPONS, WEAPON_KEYS } from './game.js';
 
 const FLOOR = '#d4512f', WALL = '#f0e2c8', ROOF = '#1b7f86', PAD = '#ffd23c', BOOST = '#c6ff4a';
@@ -289,6 +289,7 @@ export function createView(canvas, w0) {
       }
     }
     if (event.type === 'explode') { if (event.ball) fx.plasma(event.pos, GUN_COLOURS.plasma, WEAPONS.plasma.balls[event.ball - 1].splash); else fx.explosion(event.pos); }
+    if (event.type === 'double' && !(event.who === me && !third)) { const { s } = w.players[event.who]; fx.burst(feet(s), '#ffffff', 0.9 * s.size); }
     if (event.type === 'warp') for (const p of [event.from, event.pos]) { ripple(p); fx.sparks(p, '#a9dcff', 10, 4, 0.08); }
     if (event.type === 'portal') PORTALS.forEach((_, i) => { ripple(portalPoint(i)); const q = portalPoint(i); fx.sparks(add(q, normal(q), 0.6), '#a9dcff', 22, 6, 0.1); fx.burst(add(q, normal(q), 0.4), PORTAL, 2.4); });
     if (event.type === 'kill') { fx.sparks(event.pos, team(event.who).paint, 40, 7, 0.2); fx.sparks(event.pos, team(event.who).glow, 14, 6, 0.12); }

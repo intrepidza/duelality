@@ -19,6 +19,7 @@ export const DEFAULTS = {
   // friction starts hopLate seconds after landing. Between those, a hop keeps all its speed.
   hopEarly: 0.12, hopLate: 0.06,
   size: 1.4, // how big characters are: model, hit areas and eye height together
+  doubleJump: 8.4, // speed of the second jump, in mid-air. 0 turns it off
   jumpAnywhere: true, // false: the jump key only works on the floor
 };
 
@@ -26,6 +27,7 @@ export const spawn = ([x, z, side] = SPAWNS[0]) => ({
   pos: surfacePoint({ x, z, side }), vel: [0, 0, 0], up: [0, -side, 0], fwd: norm([-x, 0, -z]), pitch: 0,
   mode: 'ground', // ground | air | flip (crossing after a jump pad)
   target: null, // up direction being flipped to
+  doubled: false, // second jump used since last on a surface?
   held: false, pressed: 99, landed: 99, // jump key down? seconds since it was pressed, and since landing
   size: DEFAULTS.size,
   portal: -1, // portal you came out of, ignored until stepped off
@@ -97,7 +99,7 @@ function touchedPortal(s) {
   return PORTALS.findIndex(([x]) => x * s.pos[0] > 0 && Math.abs(s.pos[0]) > 30 && Math.hypot(s.pos[1], s.pos[2]) < PORTAL_RADIUS);
 }
 
-/** Advance one tick. cmd: { forward, right: -1..1, jump: bool }. Returns 'jump', 'pad', 'boost', 'portal', 'land' or null. */
+/** Advance one tick. cmd: { forward, right: -1..1, jump: bool }. Returns 'jump', 'double', 'pad', 'boost', 'portal', 'land' or null. */
 export function step(s, cmd, dt, t = DEFAULTS) {
   let event = null;
   s.pressed = cmd.jump && !s.held ? 0 : s.pressed + dt;
@@ -122,6 +124,7 @@ export function step(s, cmd, dt, t = DEFAULTS) {
 
   let n = normal(s.pos);
   if (s.mode === 'ground') {
+    s.doubled = false;
     const canJump = s.pressed <= t.hopEarly && (t.jumpAnywhere || surfaceOf(n) === 'Floor');
     if (canJump) {
       s.vel = add(s.vel, n, t.jump);
@@ -142,6 +145,14 @@ export function step(s, cmd, dt, t = DEFAULTS) {
   if (s.mode === 'air') {
     // Gravity follows the nearest surface, but may only swing gradually: a jump can't swap floor for roof.
     if (dot(n, s.up) < 0.2) n = s.up;
+    // A press just before touchdown is saved for the hop, so it never uses up the second jump.
+    const rise = dot(s.vel, n), landing = rise < 0 && field(s.pos) < -rise * t.hopEarly;
+    if (s.pressed === 0 && !s.doubled && !landing && t.doubleJump && (t.jumpAnywhere || surfaceOf(n) === 'Floor')) {
+      s.vel = add(s.vel, n, Math.max(0, t.doubleJump - rise));
+      s.doubled = true;
+      s.pressed = 99;
+      event = 'double';
+    }
     const w = wishDir(s, cmd, n);
     accelerate(s, w.dir, t.speed * w.amount, t.airAccel, dt);
     s.vel = add(s.vel, n, -t.gravity * dt);

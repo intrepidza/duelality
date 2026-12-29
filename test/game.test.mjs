@@ -135,6 +135,31 @@ test('a sniper shot through a portal hits a player waiting beyond the other one'
   give(a, 'sniper', 1); stepGame(w, [shoot, idle], TICK);
   assert.ok(b.health <= 30);
 });
+test('double jump: one extra jump in the air on every surface, and always back to the side you left', () => {
+  const press = { ...idle, jump: true };
+  for (const [x, z, side] of [[10, 14, -1], [10, 14, 1]]) {
+    const leap = (times) => { // presses `times` times, 0.3 s apart
+      const s = spawn([x, z, side]), seen = []; let top = 0, t = 0;
+      do { const k = t / 0.3, e = step(s, k < times && k % 1 < 0.1 ? press : idle, TICK); if (e) seen.push(e); top = Math.max(top, field(s.pos)); t += TICK; } while (s.mode !== 'ground' && t < 5);
+      assert.equal(surfaceOf(normal(s.pos)), side < 0 ? 'Floor' : 'Roof');
+      return { top, seen: seen.join() };
+    };
+    const one = leap(1), two = leap(2), three = leap(3);
+    assert.equal(one.seen, 'jump,land'); assert.equal(two.seen, 'jump,double,land'); assert.equal(three.seen, two.seen);
+    assert.ok(two.top > one.top * 1.7 && two.top < 4, `${one.top} ${two.top}`);
+  }
+});
+test('a press just before landing is still a hop, and gives the double jump back', () => {
+  const s = spawn([10, 14, -1]), seen = []; let last = false;
+  for (let t = 0; t < 2; t += TICK) {
+    const near = s.mode === 'air' && dot(s.vel, s.up) < 0 && field(s.pos) < 0.5;
+    const jump = !last && (t === 0 || near); last = jump || (near && last);
+    const e = step(s, { ...idle, jump }, TICK); if (e) seen.push(e);
+  }
+  assert.ok(!seen.includes('double'), seen.join()); assert.ok(seen.filter((e) => e === 'jump').length >= 3);
+  while (s.mode === 'ground' || s.pressed < 0.2) step(s, { ...idle, jump: s.mode === 'ground' }, TICK);
+  assert.equal(step(s, { ...idle, jump: true }, TICK), 'double');
+});
 test('forward pads throw you the way they point and set you down on the same side', () => {
   for (const pad of BOOSTS) {
     const s = spawn([pad.x, pad.z, pad.side]); let hits = 0, top = 0, t = 0;

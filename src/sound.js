@@ -48,6 +48,7 @@ export function createSound() {
   };
   const SYNTH = {
     jump: (v) => tone('triangle', 180, 320, 0.12, 0.1, v),
+    double: (v) => { tone('triangle', 290, 560, 0.14, 0.11, v); hiss(900, 3200, 0.14, 0.07, v); },
     land: (v) => tone('sine', 110, 50, 0.12, 0.2, v),
     pad: (v) => tone('sawtooth', 160, 1100, 0.4, 0.06, v),
     boost: (v) => { hiss(700, 4500, 0.3, 0.25, v); tone('sawtooth', 220, 620, 0.25, 0.07, v); },

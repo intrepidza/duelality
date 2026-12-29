@@ -78,7 +78,8 @@ export function createBot(nav, skill = 'normal', random = Math.random) {
     want = len(want) > 0.05 ? norm(want) : want;
     m.hop -= dt;
     const jump = m.hop <= 0 && !m.way[0]?.gate;
-    if (jump) m.hop = visible ? 0.8 + random() * 1.5 : 2.5 + random() * 4;
+    if (jump && s.mode === 'ground' && random() < 0.4) m.hop = 0.3; // then again in mid-air
+    else if (jump) m.hop = visible ? 0.8 + random() * 1.5 : 2.5 + random() * 4;
 
     // Aim
     const weapon = visible ? pickGun(me, dist) : null;
