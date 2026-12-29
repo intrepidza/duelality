@@ -430,6 +430,9 @@ function limb(upper, lower, l1, l2, target, pole, sign) {
   lower.rotation.set(sign * Math.acos(clamp(u.dot(f), -1, 1)), 0, 0);
 }
 const STANCE = { gridiron: 1.15, pugil: 1.05, cannonball: 1.35, slipstream: 0.95, centurion: 1.05 };
+// Everyone stands side-on with the gun out past their right side, so it shows from behind as well as from the front.
+const TURN = -0.95, SIDE = { gridiron: 0.38, pugil: 0.35, cannonball: 0.42, slipstream: 0.32, centurion: 0.37 };
+const UP = V(0, 1, 0), square = (v) => v.applyAxisAngle(UP, -TURN); // from the way they face to their turned body
 const REACH = { machine: 0.27, rocket: 0.24, sniper: 0.25, grenade: 0.22, shotgun: 0.3, plasma: 0.22, gate: 0.24 }; // how far along each gun the left hand holds
 
 /** speed in m/s; way: [right, back] direction of travel seen from the character; pitch: aim, up is positive. */
@@ -441,15 +444,18 @@ export function pose(g, time, dt, { speed = 0, way = [0, -1], grounded = true, p
   g.stride += dt * (5 + Math.min(speed, 18) * 0.65);
   const { run, air } = g, still = (1 - run) * (1 - air), lean = -0.2 * run * -g.way[1], breath = Math.sin(time * 1.8);
   b.spine.position.y = HIP - 0.025 + breath * 0.003 * still - run * (0.03 - 0.03 * Math.abs(Math.sin(g.stride)));
-  b.spine.rotation.x = lean;
-  b.head.rotation.x = clamp(pitch * 0.6, -0.7, 0.6) - lean;
+  b.spine.rotation.set(lean, TURN, 0);
+  b.head.rotation.set(clamp(pitch * 0.6, -0.7, 0.6) - lean, -TURN, 0, 'YXZ');
   // The gun swings about the shoulders, and both hands follow it.
   E.set(pitch - lean, 0, 0);
-  hands.quaternion.setFromEuler(E);
-  hands.position.set(0, -0.13 + run * 0.012 * Math.sin(g.stride * 2) + breath * 0.002, g.key === 'cannonball' ? -0.39 : -0.33).applyQuaternion(hands.quaternion).add(V(0.13, 0.42, 0));
+  hands.quaternion.setFromEuler(E).premultiply(Q.setFromAxisAngle(UP, -TURN));
+  hands.position.set(SIDE[g.key], -0.16 + run * 0.012 * Math.sin(g.stride * 2) + breath * 0.002, -0.27).applyQuaternion(hands.quaternion).add(V(0, 0.42, 0));
   const grip = (x, y, z) => V(x, y, z).applyQuaternion(hands.quaternion).add(hands.position);
-  limb(b.upperR, b.lowerR, UPPER, FORE + 0.05, grip(0.012, -0.055, 0.05), V(0.75, -0.8, 0.5), 1);
-  limb(b.upperL, b.lowerL, UPPER, FORE + 0.05, grip(-0.035, -0.045, -REACH[weapon]), V(-0.75, -0.75, 0.1), 1);
+  limb(b.upperR, b.lowerR, UPPER, FORE + 0.05, grip(0.012, -0.055, 0.05), square(V(0.5, -1, 0.35)), 1);
+  // The left hand holds as far along the gun as the arm can stretch.
+  let along = REACH[weapon], left = grip(-0.035, -0.045, -along);
+  while (along > 0.1 && left.distanceTo(b.upperL.position) > UPPER + FORE + 0.045) left = grip(-0.035, -0.045, -(along -= 0.015));
+  limb(b.upperL, b.lowerL, UPPER, FORE + 0.05, left, square(V(-0.6, -1, -0.2)), 1);
   const ground = -b.spine.position.y;
   for (const [n, s] of [['L', -1], ['R', 1]]) {
     // A foot swings through the air in the direction of travel, then pushes back along the ground.
@@ -457,8 +463,8 @@ export function pose(g, time, dt, { speed = 0, way = [0, -1], grounded = true, p
     const foot = V(s * 0.125 * wide, 0.1 + ground, s * 0.07)
       .lerp(V(s * 0.09 * wide + swing * g.way[0] * 0.7, 0.12 + ground + lift * 0.26 + Math.max(0, z) * 0.28, z), run)
       .lerp(V(s * 0.12 * wide, 0.32 + ground - s * 0.08, s > 0 ? 0.3 : -0.12), air);
-    limb(b['thigh' + n], b['shin' + n], THIGH, SHIN, foot, V(s * 0.25, 0, -1), -1);
+    limb(b['thigh' + n], b['shin' + n], THIGH, SHIN, square(foot), square(V(s * 0.25, 0, -1)), -1);
     E.set((z > 0 ? -z * 2.5 : -z * 0.7) * run - air * 0.5, -s * 0.22 * still, 0);
-    b['foot' + n].quaternion.copy(b['thigh' + n].quaternion).multiply(b['shin' + n].quaternion).invert().multiply(Q.setFromEuler(E));
+    b['foot' + n].quaternion.copy(b['thigh' + n].quaternion).multiply(b['shin' + n].quaternion).invert().multiply(Q.setFromAxisAngle(UP, -TURN)).multiply(Q.setFromEuler(E));
   }
 }

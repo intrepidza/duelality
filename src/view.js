@@ -218,7 +218,7 @@ export function createView(canvas, w0) {
     let cam = pose.eye;
     const outside = third || mine.dead > 0;
     if (outside) {
-      const back = norm(add(add(mul(dir, -1), top, 0.22), right, 0.12));
+      const back = norm(add(add(mul(dir, -1), top, 0.22), right, 0.22));
       for (let d = 0; d < (third ? distance : behind) && field(add(cam, back, 0.15)) > 0.3; d += 0.15) cam = add(cam, back, 0.15);
     }
     camera.position.set(...cam);
@@ -250,7 +250,11 @@ export function createView(canvas, w0) {
       let m = shots.get(r.id);
       const lobbed = r.fuse !== undefined;
       if (!m) { m = lobbed ? grenade() : r.ball ? plasmaBall(WEAPONS.plasma.balls[r.ball - 1].radius) : rocket(); if (!r.ball) m.scale.setScalar(1.25); m.userData.puff = 0.07; m.userData.from = r.pos; shots.set(r.id, m); scene.add(m); }
-      const at = add(r.pos, r.vel, (alpha - 1) * TICK);
+      const u = m.userData, path = add(r.pos, r.vel, (alpha - 1) * TICK);
+      // Shots really start at the eye. On a character you can see, draw them leaving the gun and easing onto that path.
+      if (!u.start) { const p = w.players[r.owner], seen = p && !p.dead && (p.id !== me || third); u.start = seen && !r.warps && len(add(path, eye(p.s), -1)) < 3 ? add(muzzleOf(p, me, third), path, -1) : [0, 0, 0]; u.ease = 1; }
+      u.ease = r.warps ? 0 : Math.max(0, u.ease - dt / 0.3);
+      const at = add(path, u.start, u.ease ** 2);
       m.position.set(...at);
       if (lobbed) { m.rotateX(dt * len(r.vel) * 0.8); m.rotateZ(dt * 2); }
       else m.lookAt(...add(at, r.vel, -1));
@@ -310,7 +314,11 @@ export function createView(canvas, w0) {
     const dir = add(mul(s.fwd, Math.cos(s.pitch)), s.up, Math.sin(s.pitch)), top = add(mul(s.up, Math.cos(s.pitch)), s.fwd, -Math.sin(s.pitch));
     const from = eye(s), k = s.size;
     if (p.id === me && !third) return add(add(add(from, right, muzzle[0]), top, muzzle[1]), dir, -muzzle[2]);
-    return add(add(add(from, right, 0.13 * k), s.up, -0.3 * k), dir, 0.9 * k);
+    // The end of the gun as last drawn, moved to where its holder is now.
+    const f = fighter(p.id === me ? 0 : 1, p.look), g = f.guns[p.weapon];
+    f.group.updateMatrixWorld(true);
+    const at = f.group.worldToLocal(g.localToWorld(V([0, 0.03, -g.userData.muzzle])));
+    return add(add(add(feet(s), right, at.x * k), s.up, at.y * k), s.fwd, -at.z * k);
   }
 
   function show(event, w, { me = 0, third = false } = {}) {
