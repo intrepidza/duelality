@@ -104,12 +104,13 @@ const range = (c) => (c < UP ? [-20000, 20000] : c < MODE ? [-4000, 4000] : c ==
 
 /** Copy an event with only the fields its kind has, or null for one this version doesn't know. */
 function cleanEvent(e, n) {
-  const who = (v) => integer(v, 0, n - 1, 'player'), gun = (v) => oneOf(v, WEAPON_KEYS, 'weapon'), ball = (v) => (v === undefined || v === null ? undefined : integer(v, 1, 4, 'ball'));
+  const who = (v) => integer(v, 0, n - 1, 'player'), gun = (v) => oneOf(v, WEAPON_KEYS, 'weapon'), ball = (v) => (v === undefined || v === null ? undefined : integer(v, 1, 4, 'ball')), id = (v) => (v === undefined || v === null ? undefined : integer(v, 1, 1e9, 'id'));
   const { type } = e;
   if (['jump', 'double', 'pad', 'boost', 'land', 'portal', 'travel', 'spawn'].includes(type)) return { type, who: who(e.who) };
-  if (type === 'pickup') return { type, who: who(e.who), kind: oneOf(e.kind, ['health', ...WEAPON_KEYS], 'pickup') };
+  if (type === 'pickup') return { type, who: who(e.who), kind: oneOf(e.kind, ['health', ...WEAPON_KEYS], 'pickup'), drop: id(e.drop) };
+  if (type === 'drop') return { type, who: who(e.who), id: integer(e.id, 1, 1e9, 'id'), kind: gun(e.kind), pos: point(e.pos, 'drop'), left: number(e.left, 0, 600, 'left') };
   if (type === 'hurt') return { type, who: who(e.who), by: who(e.by), damage: number(e.damage, 0, 1000, 'damage'), head: !!e.head };
-  if (type === 'kill') return { type, who: who(e.who), by: who(e.by), weapon: gun(e.weapon), head: !!e.head, pos: point(e.pos, 'kill') };
+  if (type === 'kill') return { type, who: who(e.who), by: who(e.by), weapon: gun(e.weapon), head: !!e.head, pos: point(e.pos, 'kill'), drop: id(e.drop) };
   if (type === 'bounce') return { type, owner: who(e.owner), pos: point(e.pos, 'bounce'), speed: number(e.speed, 0, 1000, 'speed') };
   if (type === 'warp') return { type, owner: who(e.owner), pos: point(e.pos, 'warp'), from: point(e.from, 'warp') };
   if (type === 'explode') {
@@ -148,6 +149,10 @@ export function openReplay(text) {
   const lives = players.map((_, i) => events.filter(([, e]) => e.who === i && (e.type === 'kill' || e.type === 'spawn')));
   const hops = players.map((_, i) => events.filter(([, e]) => e.who === i && ['spawn', 'portal', 'travel'].includes(e.type)).map(([t]) => t));
 
+  // Guns left by the dead lie there until somebody takes them or their time is up.
+  const taken = new Map(events.filter(([, e]) => e.type === 'pickup' && e.drop).map(([t, e]) => [e.drop, t]));
+  const drops = events.filter(([, e]) => e.type === 'drop').map(([from, { id, kind, pos, left }]) => ({ id, kind, pos, from, gone: from + left / TICK, to: Math.min(taken.get(id) ?? Infinity, from + left / TICK) }));
+
   const three = (c, at, i, k) => [c[at][i] / k, c[at + 1][i] / k, c[at + 2][i] / k];
   const unit = (v, other) => (len(v) > 0.1 ? norm(v) : other);
   function body(c, i) {
@@ -158,7 +163,7 @@ export function openReplay(text) {
   }
   const head = (b) => add(b.pos, b.up, (b.mode === 'flip' ? EYE - CENTRE : EYE) * size);
   const gateMemory = players.map(() => ({ key: '', gates: [null, null] }));
-  const w = { time: 0, rockets: [], grenades: [], events: [], pickups: PICKUPS.map((p) => ({ ...p, pos: surfacePoint(p), wait: 0 })), players: players.map((p, id) => ({ id, ...p, shots: 0, cool: 0 })) };
+  const w = { time: 0, rockets: [], grenades: [], drops: [], events: [], pickups: PICKUPS.map((p) => ({ ...p, pos: surfacePoint(p), wait: 0 })), players: players.map((p, id) => ({ id, ...p, shots: 0, cool: 0 })) };
   /** Set the match to how it stood at tick t, which need not be whole. */
   function pose(t) {
     const i = Math.min(n - 1, Math.floor(t / every)), j = Math.min(n - 1, i + 1), part = j > i ? t / every - i : 0;
@@ -182,6 +187,7 @@ export function openReplay(text) {
       });
     });
     if (items) w.pickups.forEach((p, k) => (p.wait = items[k][i] ? 0 : 1));
+    w.drops = drops.filter((d) => d.from <= t && t < d.to).map((d) => ({ id: d.id, kind: d.kind, pos: d.pos, left: (d.gone - t) * TICK }));
     w.rockets = []; w.grenades = [];
     for (const s of shots) {
       if (s.from > i) break;

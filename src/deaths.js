@@ -77,14 +77,14 @@ export function createDeaths(scene, fx) {
       d.limp = limp(d.body, back, Math.atan2(-look.x, -look.z));
       Object.assign(d, { tilt: 0, turn: 1.6, thick: THICK[d.look] * d.size, v: add(mul(d.vel, 0.45), d.push, 1.6) });
       const g = d.gun; g.updateWorldMatrix(true, false);
-      loose(d, g, meshesOf(g), add(add(mul(d.vel, 0.4), d.push, 0.6), spray(0.8), 1), spray(5));
+      if (!d.kept) loose(d, g, meshesOf(g), add(add(mul(d.vel, 0.4), d.push, 0.6), spray(0.8), 1), spray(5));
       shade(d, 0.62 * d.size);
     },
     bits(d) {
       const from = d.blast ?? add(d.p, d.up, 0.3);
       const out = (at, k) => add(add(mul(norm(add(add(at, from, -1), spray(0.35))), k * (0.6 + Math.random() * 0.7)), d.up, 2 + Math.random() * 3.5), d.vel, 0.4);
       for (const b of Object.values(d.body.bones)) loose(d, b, b.children.filter((o) => o.isMesh), out(b.getWorldPosition(new THREE.Vector3()).toArray(), 8), spray(16));
-      loose(d, d.gun, meshesOf(d.gun), out(d.mid, 7), spray(12));
+      if (!d.kept) loose(d, d.gun, meshesOf(d.gun), out(d.mid, 7), spray(12));
       scene.remove(d.group);
       const { paint, steel, dark } = d.body.mats, chips = [paint, steel, paint, dark];
       for (let i = 0; i < 18; i++) {
@@ -106,7 +106,7 @@ export function createDeaths(scene, fx) {
       }
       d.things.push(d.goo); d.owned.push(d.goo);
       d.tint = Object.values(d.body.mats).map((m) => [m, m.color.clone()]);
-      loose(d, d.gun, meshesOf(d.gun), add(mul(d.up, 1.5), spray(1.2)), spray(6));
+      if (!d.kept) loose(d, d.gun, meshesOf(d.gun), add(mul(d.up, 1.5), spray(1.2)), spray(6));
       shade(d, 0.7 * d.size);
       fx.sparks(d.mid, '#c89bff', 30, 5, 0.09);
     },
@@ -156,12 +156,14 @@ export function createDeaths(scene, fx) {
   };
 
   return {
-    /** body: { group, body, gun } posed as it was at death. who: whose it is. push: away from the shot. blast: where it blew up. */
-    add(kind, who, { group, body, gun }, { look, size, up, fwd, vel, push, blast }) {
+    /** body: { group, body, gun } posed as it was at death. who: whose it is. push: away from the shot. blast: where it blew up.
+     * kept: the gun is left for somebody to pick up, and drawn elsewhere, so it is not thrown here. */
+    add(kind, who, { group, body, gun }, { look, size, up, fwd, vel, push, blast, kept }) {
+      gun.visible = !kept;
       scene.add(group);
       group.updateMatrixWorld(true);
       const p = group.position.toArray();
-      const d = { kind, who, group, body, gun, look, size, up, fwd, vel, push, blast, p, v: vel, r: 0, mid: add(p, up, 0.95 * size), age: 0, pieces: [], things: [group], owned: [group, gun] };
+      const d = { kind, who, group, body, gun, look, size, up, fwd, vel, push, blast, kept, p, v: vel, r: 0, mid: add(p, up, 0.95 * size), age: 0, pieces: [], things: [group], owned: [group, gun] };
       d.owned = [{ traverse: (f) => Object.values(body.mats).forEach((material) => f({ material })) }]; // the gun's materials are shared by all guns
       start[kind](d);
       d.focus = d.mid;

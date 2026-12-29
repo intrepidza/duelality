@@ -14,7 +14,7 @@ import { PADS, PAD_RADIUS, BOOSTS, PORTALS, padPoint, portalPoint, normal, field
 import { add, mul, dot, cross, len, lerp, norm, flat } from './vec.js';
 import { EYE, TICK, eye, feet } from './sim.js';
 import { LOOKS, arenaMaterials } from './looks.js';
-import { trace, ballRadius, WEAPONS, WEAPON_KEYS } from './game.js';
+import { trace, ballRadius, DROP_STAY, WEAPONS, WEAPON_KEYS } from './game.js';
 
 const PAD = '#ffd23c', BOOST = '#c6ff4a';
 // Lamps hang at mid-height so the floor and the roof are lit alike.
@@ -84,6 +84,20 @@ function pickupMesh(item, gun) {
   return { group: g, model, rim };
 }
 
+/** A gun left by someone who died: a ring on the surface, with the gun floating over it, clear of the body. */
+function dropMesh({ kind, pos }, gun) {
+  const g = new THREE.Group(), model = gun(kind);
+  g.position.set(...pos);
+  g.quaternion.setFromUnitVectors(V([0, 1, 0]), V(normal(pos)));
+  const rim = new THREE.Mesh(DROP_RING, new THREE.MeshBasicMaterial({ color: GUN_COLOURS[kind], transparent: true, opacity: 0.85 }));
+  rim.position.y = 0.05;
+  model.scale.setScalar(1.5);
+  g.add(rim, model);
+  return { group: g, model, rim };
+}
+const DROP_RING = new THREE.TorusGeometry(0.5, 0.03, 6, 28).rotateX(Math.PI / 2);
+const FALL = 0.35, BLINK = 5; // seconds a dropped gun falls for, and blinks before it goes
+
 export function createView(canvas, w0) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
@@ -117,6 +131,9 @@ export function createView(canvas, w0) {
   const reflections = arenaReflections(renderer), gun = gunsmith(reflections), fighters = new Map();
   const pickups = w0.pickups.map((item) => pickupMesh(item, gun));
   for (const p of pickups) scene.add(p.group);
+  const drops = new Map(); // by id
+  /** Take away the dropped guns that are not in the list. */
+  const tidy = (list) => { for (const [id, d] of drops) if (!list.some((o) => o.id === id)) { scene.remove(d.group); d.rim.material.dispose(); drops.delete(id); } };
   /** The model for a side and a character, built the first time it is needed. */
   function fighter(side, look) {
     const key = side + look;
@@ -136,7 +153,7 @@ export function createView(canvas, w0) {
   const stood = []; // where each player was last seen alive
   let blast = null;
   /** Leave a body where a player died. */
-  function leaveBody({ who, by, weapon }, w, me) {
+  function leaveBody({ who, by, weapon, drop }, w, me) {
     const p = w.players[who], { s } = p, side = who === me ? 0 : 1, size = s.size, last = stood[who];
     const at = last && len(add(last.eye, eye(s), -1)) < 2 ? last : { eye: eye(s), up: s.up, fwd: s.fwd, pitch: s.pitch };
     const group = new THREE.Group(), body = gladiator(p.look, TEAM[side], reflections), held = gun(p.weapon), old = fighters.get(side + p.look);
@@ -149,7 +166,7 @@ export function createView(canvas, w0) {
     poseGladiator(body, 0, 0, { speed, grounded: s.mode === 'ground', pitch: at.pitch, weapon: p.weapon });
     const away = flat(add(s.pos, w.players[by].s.pos, -1), at.up);
     const kind = deathBy(weapon);
-    deaths.add(kind, who, { group, body, gun: held }, { look: p.look, size, up: at.up, fwd: at.fwd, vel: mul(s.vel, Math.min(1, 11 / (speed + 0.01))), push: norm(by === who || len(away) < 0.1 ? mul(at.fwd, -1) : away), blast: kind === 'bits' ? blast : null });
+    deaths.add(kind, who, { group, body, gun: held }, { look: p.look, size, up: at.up, fwd: at.fwd, vel: mul(s.vel, Math.min(1, 11 / (speed + 0.01))), push: norm(by === who || len(away) < 0.1 ? mul(at.fwd, -1) : away), blast: kind === 'bits' ? blast : null, kept: !!drop });
   }
   let style = LOOKS.stripes;
   /** Your opponent's armour and suit shine a little in a dark arena. */
@@ -306,6 +323,17 @@ export function createView(canvas, w0) {
       p.model.rotation.y = time * 1.6 + i;
     });
 
+    tidy(w.drops);
+    for (const item of w.drops) {
+      let d = drops.get(item.id);
+      if (!d) { d = dropMesh(item, gun); d.since = time - (DROP_STAY - item.left); relight(d.group); scene.add(d.group); drops.set(item.id, d); }
+      const fallen = Math.min(1, (time - d.since) / FALL);
+      d.group.visible = item.left > BLINK || Math.sin(item.left * (item.left > 2 ? 12 : 22)) > -0.3;
+      d.rim.visible = fallen === 1;
+      d.model.position.y = 1.3 + 0.7 * (1 - fallen ** 2) + Math.sin(time * 2.2 + item.id) * 0.07;
+      d.model.rotation.y = time * 1.6 + item.id;
+    }
+
     const flying = [...w.rockets, ...w.grenades];
     for (const [id, m] of shots) if (!flying.some((r) => r.id === id)) { scene.remove(m); shots.delete(id); }
     for (const r of flying) {
@@ -337,7 +365,7 @@ export function createView(canvas, w0) {
         else m.userData.from = tail;
       }
     }
-    if (match !== w) { match = w; marks.clear(); deaths.clear(); stood.length = 0; for (const p of w.players) fighter(p.id === me ? 0 : 1, p.look); }
+    if (match !== w) { match = w; marks.clear(); deaths.clear(); tidy([]); stood.length = 0; for (const p of w.players) fighter(p.id === me ? 0 : 1, p.look); }
     marks.update(dt);
     fx.update(dt, camera.position);
     const glows = fx.glows([...w.players.filter((p) => burning[p.id] > 0 && !p.dead).map((p) => feet(p.s)), ...w.rockets.filter((r) => !r.ball).map((r) => r.pos)], GLOWS);
@@ -425,7 +453,7 @@ export function createView(canvas, w0) {
       if (deathBy(event.weapon) !== 'lump') { fx.sparks(event.pos, team(event.who).paint, 14, 6, 0.1); fx.sparks(event.pos, team(event.who).glow, 10, 6, 0.08); }
     }
   }
-  return { render, show, clear() { marks.clear(); deaths.clear(); stood.length = 0; }, setLook, setBright };
+  return { render, show, clear() { marks.clear(); deaths.clear(); tidy([]); stood.length = 0; }, setLook, setBright };
 }
 
 /** The straight parts of a shot's path, between the portals it went through. */

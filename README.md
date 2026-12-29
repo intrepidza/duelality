@@ -5,7 +5,7 @@ Arena shooter prototype: curved walls you can run up, jump pads that flip you be
 - `npm start` serves the game (Three.js loads from a CDN, there is no build step). `npm test` checks the movement rules.
 - `src/arena.js` is the level as one distance field. `src/sim.js` is movement, free of rendering and input so bots and a server can reuse it.
 - `src/match.js` runs a match around the fighting: warm-up, ready, countdown, the two match types and the result.
-- `src/game.js` is the fighting: weapons (`WEAPONS`), rockets, health, pickups and scores. Pickup and spawn positions are in `src/arena.js`.
+- `src/game.js` is the fighting: weapons (`WEAPONS`), rockets, health, pickups, guns left by the dead (`w.drops`, for `DROP_STAY` seconds) and scores. Pickup and spawn positions are in `src/arena.js`.
 - `src/bot.js` plays through the same commands as a person (`SKILLS` sets difficulty). `src/nav.js` finds its routes over every surface.
 - Compass: north is -z and east is +x. Forward pads (`BOOSTS` in `src/arena.js`) take their direction from it.
 - `src/gladiators.js` builds and poses the five characters. `createGame` gives each player one at random (`look`, from `CHARACTERS` in `src/game.js`), never the same one to both. `src/gladiators-round.js` is a backup of their first, rounder versions and is not loaded; to go back, import it in `src/view.js` instead.

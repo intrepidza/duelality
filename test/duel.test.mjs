@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHost, createGuest } from '../src/duel.js';
-import { createGame } from '../src/game.js';
+import { createGame, hurt } from '../src/game.js';
 import { spawn, eye, TICK, DEFAULTS } from '../src/sim.js';
 import { add, len, norm, flat, dot, cross } from '../src/vec.js';
 
@@ -104,4 +104,18 @@ test('both sides of an online match show the same characters', () => {
   net.host.w.players[1].look = 'slipstream';
   net.run(1);
   assert.deepEqual(net.guest.w.players.map((p) => p.look), ['cannonball', 'slipstream']);
+});
+
+test('a gun dropped by the dead shows on both sides, and the guest can take it', () => {
+  const net = online(), h = net.host.w, [a, b] = h.players;
+  a.weapon = 'rocket'; a.owned.rocket = true; a.ammo.rocket = 6; a.dead = 0;
+  hurt(h, a, b, 500, [0, 0, 0]); a.dead = 99;
+  net.run(1);
+  const [d] = net.guest.w.drops;
+  assert.deepEqual([d.kind, d.ammo, d.id], ['rocket', 6, h.drops[0].id]); assert.ok(len(add(d.pos, h.drops[0].pos, -1)) < 0.02);
+  b.s.pos = [...h.drops[0].pos];
+  net.run(1);
+  assert.equal(h.drops.length, 0); assert.equal(net.guest.w.drops.length, 0);
+  assert.equal(net.guest.w.players[1].ammo.rocket, 6);
+  assert.equal(net.log.filter((e) => e.type === 'pickup' && e.drop === d.id).length, 1);
 });

@@ -13,7 +13,7 @@ const nav = buildNav();
 function fight(seconds, seed = 7) {
   const w = createGame(['Ann', 'Bob'], seed), bots = [createBot(nav, 'hard'), createBot(nav, 'hard')], truth = [], happened = [];
   const rec = createRecorder(w, { mode: 'bot', type: 'frags', limit: 10 });
-  const note = () => truth.push(w.players.map((p) => ({ eye: eye(p.s), health: p.health, dead: !!p.dead, frags: p.frags, weapon: p.weapon })));
+  const note = () => truth.push(w.players.map((p) => ({ eye: eye(p.s), health: p.health, dead: !!p.dead, frags: p.frags, weapon: p.weapon })).concat({ drops: w.drops.map((d) => d.id) }));
   note();
   for (let t = 1; t <= seconds / TICK; t++) {
     const events = stepGame(w, w.players.map((p, i) => bots[i](w, p, TICK)), TICK);
@@ -31,6 +31,7 @@ test('a replay shows everyone where they were, and every event once, in order', 
   let worst = 0, worstHop = 0, sum = 0, count = 0; // a sudden push, pad or jump across the map is smoothed over a few ticks
   for (let t = 0; t < match.truth.length - 1; t++) {
     film.advance(TICK, (e) => shown.push([t + 1, e.type]));
+    assert.deepEqual(film.w.drops.map((d) => d.id), match.truth[t + 1].at(-1).drops, `drops at ${t}`);
     film.w.players.forEach((p, i) => {
       const was = match.truth[t + 1][i];
       assert.equal(!!p.dead, was.dead, `dead at ${t}`);
@@ -45,6 +46,7 @@ test('a replay shows everyone where they were, and every event once, in order', 
   assert.ok(worstHop < 2.5, `${worstHop} m out at a jump`);
   assert.deepEqual(shown, match.happened);
   assert.ok(match.happened.some(([, type]) => type === 'kill') && match.happened.some(([, type]) => type === 'explode'));
+  assert.ok(match.happened.some(([, type]) => type === 'drop'));
   assert.ok(film.over);
   film.w.players.forEach((p, i) => assert.equal(p.frags, match.w.players[i].frags));
 });
@@ -75,7 +77,7 @@ test('damaged or hostile replays are refused, or made safe', () => {
   for (const f of [
     (r) => (r.format = 99), (r) => (r.ticks = 1e12), (r) => r.people.pop(), (r) => (r.people[0][0] = []), (r) => (r.people[0][13][0] = 40), (r) => (r.people[0][0][3] = 'x'), (r) => (r.players[0].look = '__proto__'),
     (r) => r.events.unshift([0, { type: 'kill', who: 9, by: 0, weapon: 'rocket', pos: [0, 0, 0] }]), (r) => r.events.unshift([0, { type: 'shot', who: 0, weapon: 'constructor', from: [0, 0, 0] }]),
-    (r) => r.events.unshift([0, { type: 'explode', id: 1, weapon: 'rocket', pos: [0, 'a', 0] }]), (r) => (r.shots[0].owner = 5),
+    (r) => r.events.unshift([0, { type: 'explode', id: 1, weapon: 'rocket', pos: [0, 'a', 0] }]), (r) => (r.shots[0].owner = 5), (r) => r.events.unshift([0, { type: 'drop', who: 0, id: 1, kind: 'health', pos: [0, 0, 0], left: 20 }]),
   ]) assert.throws(() => openReplay(change(f)), undefined, f.toString());
   const film = openReplay(change((r) => { r.players[0].name = 'x'.repeat(99) + '\u202e'; r.players[1].name = ' \n '; r.events.unshift([0, { type: 'later' }]); }));
   assert.deepEqual(film.w.players.map((p) => p.name), ['x'.repeat(20), 'Player']);

@@ -6,7 +6,7 @@ import { stepMatch } from './match.js';
 import { eye, TICK, EYE, CENTRE } from './sim.js';
 import { add, len, lerp, norm, flat } from './vec.js';
 
-export const PROTOCOL = 18; // raise when messages change, so two different versions refuse to play
+export const PROTOCOL = 19; // raise when messages change, so two different versions refuse to play
 const SNAPSHOT_EVERY = 3; // ticks
 const RESEND = 14; // recent commands repeated in every message, to ride out losses
 const REMEMBER = 50; // ticks of history the host can look back through for a guest's shot
@@ -67,6 +67,7 @@ export function createHost(w, match, send) {
       if (tick % SNAPSHOT_EVERY === 0) send(encode({
         k: 's', m: match, t: tick, n: done, p: w.players.map(packPlayer), e: events, i: w.pickups.map((p) => p.wait && +p.wait.toFixed(1) + 0.1),
         q: w.match, r: w.rockets.map((r) => [r.id, r.owner, r.pos, r.vel, r.ball, r.warps, r.flown, r.face]), g: w.grenades.map((g) => [g.id, g.owner, g.pos, g.vel, g.up, g.fuse, g.warps, g.face]),
+        d: w.drops.map((d) => [d.id, d.kind, d.ammo, d.pos, d.left]),
       }));
       return out;
     },
@@ -113,6 +114,7 @@ export function createGuest(send) {
       m.i.forEach((wait, i) => (w.pickups[i].wait = wait));
       w.rockets = m.r.map(([id, owner, pos, vel, ball, warps, flown, face]) => ({ id, owner, pos, vel, ball: ball ?? undefined, warps: warps ?? 0, flown: flown ?? 0, face }));
       w.grenades = m.g.map(([id, owner, pos, vel, up, fuse, warps, face]) => ({ id, owner, pos, vel, up, fuse, warps: warps ?? 0, face }));
+      w.drops = m.d.map(([id, kind, ammo, pos, left]) => ({ id, kind, ammo, pos, left }));
       for (const c of pending) stepGame(w, [null, c], TICK, tune);
       place();
 

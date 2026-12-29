@@ -27,6 +27,10 @@ export function createBot(nav, skill = 'normal', random = Math.random) {
       const gun = WEAPONS[i.kind];
       return [i.pos, me.owned[i.kind] ? 0.7 * (1 - me.ammo[i.kind] / gun.max) ** 3 : 1.4];
     });
+    for (const d of w.drops) { // worth what a gun lying around is, or less if it is nearly empty
+      const { max, pickup } = WEAPONS[d.kind], full = Math.min(1, d.ammo / pickup);
+      if (d.left > 1) goals.push([d.pos, full * (me.owned[d.kind] ? 0.7 * (1 - me.ammo[d.kind] / max) ** 3 : 1.4)]);
+    }
     if (foe) goals.push([feet(foe.s), armed ? 0.9 : 0.4]);
     const best = goals.map(([at, value]) => ({ at, score: value / (trips.time(at) + 0.8) })).sort((a, b) => b.score - a.score)[0];
     if (!best) return;

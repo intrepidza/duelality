@@ -37,6 +37,7 @@ const BLAST_SHOVE = 6, BLAST_LIFT = 5;
 // The extra lift reaches full speed even if the rocket comes a little late or lands a little off.
 const JUMP_PUSH = 0.2, JUMP_LIFT = 0.25, JUMP_COST = 0.3, JUMP_RISE = 20, STANDING_RISE = 16;
 const MAX_WARPS = 6; // so nothing can loop between the portals for ever
+export const DROP_STAY = 20; // seconds a dropped gun waits to be picked up
 const GRENADE_GRAVITY = 22, GRENADE_BOUNCE = 0.5, GRENADE_GRIP = 0.82, GRENADE_RADIUS = 0.12;
 const BODY = { low: 0.4, high: 1.25, radius: 0.42 }, HEAD = { height: 1.62, radius: 0.28 };
 
@@ -62,7 +63,7 @@ const loadout = () => ({
 /** The seed also picks each player's character, never the same one for both. */
 export function createGame(names, seed = 1) {
   const n = CHARACTERS.length, first = seed % n, skip = 1 + (Math.floor(seed / n) % (n - 1));
-  const w = { time: 0, seed, rockets: [], grenades: [], events: [], players: [], pickups: PICKUPS.map((p) => ({ ...p, pos: surfacePoint(p), wait: 0 })) };
+  const w = { time: 0, seed, rockets: [], grenades: [], drops: [], dropped: 0, events: [], players: [], pickups: PICKUPS.map((p) => ({ ...p, pos: surfacePoint(p), wait: 0 })) };
   names.forEach((name, id) => w.players.push({ id, name, look: CHARACTERS[(first + id * skip) % n], frags: 0, deaths: 0, shots: 0, gates: [null, null], s: spawn(SPAWNS[id ? 5 : 0]), ...loadout() }));
   return w;
 }
@@ -79,8 +80,20 @@ function respawn(w, p) {
 export function freshStart(w) {
   w.rockets = [];
   w.grenades = [];
+  w.drops = [];
   for (const item of w.pickups) item.wait = 0;
   for (const p of w.players) { p.frags = p.deaths = 0; p.gates = [null, null]; respawn(w, p); }
+}
+
+/** Leave the gun p was holding, with the ammo left in it, on the surface below. Returns its id, or undefined if there is nothing to leave. */
+function drop(w, p) {
+  const { weapon: kind, s } = p, ammo = p.ammo[kind];
+  if (WEAPONS[kind].endless || kind === 'gate' || !ammo) return undefined;
+  const from = centre(p), down = mul(s.up, -1), id = ++w.dropped;
+  const item = { id, kind, ammo, pos: project(add(from, down, raycast(from, down))), left: DROP_STAY };
+  w.drops.push(item);
+  w.events.push({ type: 'drop', who: p.id, id, kind, pos: item.pos, left: DROP_STAY });
+  return id;
 }
 
 export function hurt(w, target, by, amount, push, head = false, weapon = by.weapon) {
@@ -98,7 +111,7 @@ export function hurt(w, target, by, amount, push, head = false, weapon = by.weap
   target.dead = RESPAWN;
   target.deaths++;
   by.frags += target === by ? -1 : 1;
-  w.events.push({ type: 'kill', who: target.id, by: by.id, weapon, head, pos: centre(target) });
+  w.events.push({ type: 'kill', who: target.id, by: by.id, weapon, head, pos: centre(target), drop: drop(w, target) });
 }
 
 /** First hit of a ray on a sphere, or Infinity. */
@@ -304,6 +317,16 @@ function collect(w, p, item) {
   w.events.push({ type: 'pickup', who: p.id, kind: item.kind });
 }
 
+/** Pick up a dropped gun. Returns whether it is still there. */
+function salvage(w, p, item) {
+  const { kind, id } = item, { max } = WEAPONS[kind];
+  if (len(add(feet(p.s), item.pos, -1)) >= PICKUP_REACH || (p.owned[kind] && p.ammo[kind] >= max)) return true;
+  p.owned[kind] = true;
+  p.ammo[kind] = Math.min(max, p.ammo[kind] + item.ammo);
+  w.events.push({ type: 'pickup', who: p.id, kind, drop: id });
+  return false;
+}
+
 /** One command from one player. */
 function act(w, p, cmd, dt, tune) {
   // aim is an absolute heading. It is stale if a portal or respawn has turned the player since it was sent.
@@ -327,6 +350,7 @@ function act(w, p, cmd, dt, tune) {
   else if (cmd.fire && charged && p.cool <= 0 && p.ammo[p.weapon]) fire(w, p, cmd.seen);
   if (p.dead || guessing(w)) return;
   for (const item of w.pickups) if (!item.wait && len(add(feet(p.s), item.pos, -1)) < PICKUP_REACH) collect(w, p, item);
+  w.drops = w.drops.filter((item) => salvage(w, p, item));
 }
 
 /**
@@ -348,6 +372,10 @@ export function stepGame(w, cmds, dt, tune = DEFAULTS) {
   }
   w.rockets = w.rockets.filter((r) => moveRocket(w, r, dt));
   w.grenades = w.grenades.filter((g) => moveGrenade(w, g, dt));
-  if (!guessing(w)) for (const item of w.pickups) item.wait = Math.max(0, item.wait - dt);
+  if (!guessing(w)) {
+    for (const item of w.pickups) item.wait = Math.max(0, item.wait - dt);
+    for (const item of w.drops) item.left -= dt;
+    w.drops = w.drops.filter((item) => item.left > 0);
+  }
   return w.events;
 }

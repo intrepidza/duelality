@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createGame, stepGame, hurt, ballRadius, WEAPONS, CHARACTERS } from '../src/game.js';
+import { createGame, freshStart, stepGame, hurt, DROP_STAY, ballRadius, WEAPONS, CHARACTERS } from '../src/game.js';
 import { buildNav } from '../src/nav.js';
 import { createBot } from '../src/bot.js';
 import { field, normal, project, surfacePoint, portalPoint, PADS, PAD_RADIUS, BOOSTS, PICKUPS, PORTAL_RADIUS, SPAWNS } from '../src/arena.js';
@@ -285,6 +285,30 @@ test('dying resets the loadout after respawn', () => {
   const w = duel(), [a, b] = w.players; b.owned.rocket = true;
   hurt(w, b, a, 500, [0, 0, 0]); assert.equal(a.frags, 1); assert.deepEqual([a.deaths, b.deaths], [0, 1]);
   run(w, [idle, idle], 2.1); assert.equal(b.health, 100); assert.equal(b.owned.rocket, false);
+});
+
+test('dying drops the gun in hand with its ammo, on the surface below, for anyone to take', () => {
+  const w = duel(), [a, b] = w.players;
+  give(b, 'rocket', 4); b.ammo.sniper = 3; b.owned.sniper = true;
+  w.events = []; hurt(w, b, a, 500, [0, 0, 0]);
+  assert.equal(w.drops.length, 1);
+  const [d] = w.drops; assert.equal(d.kind, 'rocket'); assert.equal(d.ammo, 4); assert.ok(Math.abs(field(d.pos)) < 0.02);
+  assert.equal(w.events.find((e) => e.type === 'kill').drop, d.id);
+  a.s.pos = add(d.pos, normal(d.pos), 0.01); stepGame(w, [idle, idle], TICK);
+  assert.equal(a.ammo.rocket, 4); assert.equal(w.drops.length, 0); assert.equal(a.weapon, 'machine');
+  assert.equal(w.events.filter((e) => e.type === 'pickup' && e.drop === d.id).length, 1);
+});
+test('a machine gun, portal gun or empty gun is not dropped, and a drop goes away in time or at a new match', () => {
+  for (const [gun, ammo] of [['machine', 1], ['gate', 1], ['rocket', 0]]) { const w = duel(), [a, b] = w.players; give(b, gun, ammo); hurt(w, b, a, 500, [0, 0, 0]); assert.equal(w.drops.length, 0, gun); }
+  const w = duel(), [a, b] = w.players; give(b, 'sniper', 5); hurt(w, b, a, 500, [0, 0, 0]); a.s.pos = [...w.players[0].s.pos];
+  a.ammo.sniper = WEAPONS.sniper.max; a.owned.sniper = true; b.dead = 99; // full, so it is left lying
+  run(w, [idle, idle], DROP_STAY - 0.1); assert.equal(w.drops.length, 1); run(w, [idle, idle], 0.2); assert.equal(w.drops.length, 0);
+  b.dead = 0; give(b, 'sniper', 5); hurt(w, b, a, 500, [0, 0, 0]); assert.equal(w.drops.length, 1); freshStart(w); assert.equal(w.drops.length, 0);
+});
+test('a gun dropped by someone killed in the air falls to the surface they were falling towards', () => {
+  const w = duel(), [a, b] = w.players; give(b, 'plasma', 7);
+  b.s.pos = add(b.s.pos, b.s.up, 6); b.s.mode = 'air'; hurt(w, b, a, 500, [0, 0, 0]);
+  assert.ok(Math.abs(field(w.drops[0].pos)) < 0.02 && w.drops[0].pos[1] < 0);
 });
 
 const nav = buildNav();
