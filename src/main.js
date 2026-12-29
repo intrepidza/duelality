@@ -200,9 +200,22 @@ const input = createInput(canvas, { jump: $('jump'), fire: $('fire') }, {
     if (code === 'KeyV') third = !third;
     if (code === 'KeyQ') cycle(1);
     if (/^Digit[1-6]$/.test(code)) pick = WEAPON_KEYS[code[5] - 1];
+    if (code === 'Enter') toggleFull();
     if (code === 'KeyP' || code === 'Escape') pause();
   },
 });
+// Full screen. Where the browser allows it, Esc is kept for the menu instead of also leaving full screen.
+const root = document.documentElement;
+async function toggleFull() {
+  try {
+    if (document.fullscreenElement) { await document.exitFullscreen(); return; }
+    await root.requestFullscreen({ navigationUI: 'hide' });
+    await navigator.keyboard?.lock?.(['Escape']);
+  } catch (e) { console.warn('Full screen refused', e.message); }
+}
+document.addEventListener('fullscreenchange', () => { $('full').textContent = document.fullscreenElement ? 'Leave full screen' : 'Full screen'; });
+$('full').hidden = !document.fullscreenEnabled;
+$('full').addEventListener('click', (e) => { e.currentTarget.blur(); toggleFull(); });
 $('start').addEventListener('click', (e) => { play(e); if (joining) join(); });
 $('pause').addEventListener('click', pause);
 $('restart').addEventListener('click', () => { newMatch(); if (!net) $('start').textContent = 'Play'; });
@@ -273,7 +286,7 @@ function react(e) {
   } else if (e.type === 'kill') {
     sound.play(mine ? 'death' : 'kill', null, ear);
     say(e.who === e.by ? (mine ? 'You blew yourself up' : `${them()} went up in smoke`) : mine ? `${them()} fragged you` : `${e.head ? 'Headshot! ' : ''}You fragged ${them().toLowerCase()}`);
-  } else if (e.type === 'spawn') { if (mine) pick = null; sound.play('spawn', at, ear, mine ? 0.8 : 1.2); }
+  } else if (e.type === 'spawn') { if (mine) pick = null; sound.play('spawn', at, ear); }
   else if (e.type === 'portal') { if (mine) warp = 1; sound.play('portal', at, ear); }
   else sound.play(e.type, at, ear);
 }
@@ -319,7 +332,7 @@ function advance(dt) {
   if (net && clock() - net.duel.heard > LOST_AFTER) dropped(net.role === 'host' ? 'Lost the connection to your friend. The same link still works if they want to come back.' : 'Lost the connection to your friend.');
   const guest = net?.role === 'guest' ? net.duel : null;
   guest?.pass(dt);
-  if (entering) { entering = false; for (const p of w.players) react({ type: 'spawn', who: p.id }); }
+  if (entering) { entering = false; react({ type: 'spawn', who: ME }); }
   while (bank >= TICK) {
     prev = w.players.map(snap);
     const mine = { ...input.command(), weapon: pick };

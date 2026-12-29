@@ -61,6 +61,7 @@ small{font-size:15px}
 #score[hidden]{display:none}
 #ping{align-self:center}#ping:empty{display:none}
 #friends{display:grid;gap:10px}#friends[hidden],#friends [hidden]{display:none}
+#full{background:none;border:2px solid var(--ink);flex:none}#full:hover{background:#fff}#full[hidden]{display:none}
 #invite,#copy{background:var(--roof);color:#fff;width:100%}#invite:hover,#copy:hover{background:#1b7f86}
 #room{display:grid;gap:8px}#room label{grid-template-columns:1fr;gap:4px}
 #link{font:inherit;font-weight:600;color:inherit;background:#fff;border:2px solid var(--ink);border-radius:6px;min-height:44px;padding:0 10px;width:100%}
@@ -118,6 +119,7 @@ small{font-size:15px}
   <h1>Duality</h1>
   <p>Hunt the bot, or a friend, across floor, walls and roof. You run 20% faster on walls, yellow pads throw you to the opposite side, green pads throw you forward, and the blue portals link the two far ends, for you and your shots. Guns and health lie on the red floor and blue roof.</p>
   <button id="start" disabled>Building arena…</button>
+  <button id="full">Full screen</button>
   <section id="friends">
     <button id="invite">Play a friend</button>
     <div id="room" hidden><label for="link">Send this link to your friend<input id="link" readonly></label><button id="copy">Copy link</button></div>
@@ -128,7 +130,7 @@ small{font-size:15px}
   <dl>
     <dt>W A S D</dt><dd>Move</dd><dt>Space</dt><dd>Jump. Press again just as you land to keep your speed</dd>
     <dt>Left click</dt><dd>Fire (or F)</dd><dt>Right click</dt><dd>Sniper zoom (or Z)</dd>
-    <dt>1 to 6, wheel</dt><dd>Change weapon</dd><dt>V</dt><dd>First or third person</dd><dt>Esc or P</dt><dd>Pause</dd>
+    <dt>1 to 6, wheel</dt><dd>Change weapon</dd><dt>V</dt><dd>First or third person</dd><dt>Enter</dt><dd>Full screen on or off</dd><dt>Esc or P</dt><dd>Pause</dd>
   </dl>
   <div id="tuning"></div>
   <label class="check rule"><input type="checkbox" id="anywhere">Allow normal jumps on walls and roof</label>
