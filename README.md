@@ -1,11 +1,13 @@
 # Duality
 
-Arena shooter prototype: curved walls you can run up, jump pads that flip you between floor and roof, portals between the far ends, four guns, a bot, and 1v1 matches by invite link.
+Arena shooter prototype: curved walls you can run up, jump pads that flip you between floor and roof, forward pads, portals that carry players and shots between the far ends, six guns, a bot, and 1v1 matches by invite link.
 
 - `npm start` serves the game (Three.js loads from a CDN, there is no build step). `npm test` checks the movement rules.
 - `src/arena.js` is the level as one distance field. `src/sim.js` is movement, free of rendering and input so bots and a server can reuse it.
 - `src/game.js` is the match: weapons (`WEAPONS`), rockets, health, pickups and scores. Pickup and spawn positions are in `src/arena.js`.
 - `src/bot.js` plays through the same commands as a person (`SKILLS` sets difficulty). `src/nav.js` finds its routes over every surface.
+- Compass: north is -z and east is +x. Forward pads (`BOOSTS` in `src/arena.js`) take their direction from it.
+- `src/portal.js` draws the portals, including the live view through them.
 - `src/view.js`, `models.js`, `effects.js` and `mesh.js` draw. `src/surface.js` builds the arena's triangles. `src/sound.js` plays the recorded effects in `assets/sfx/` (made with ElevenLabs) and synthesises the rest.
 - `src/input.js` and `src/main.js` handle controls, HUD and tuning.
 - Movement values, including `jumpAnywhere`, are in `DEFAULTS` in `src/sim.js`.

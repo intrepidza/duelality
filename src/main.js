@@ -5,8 +5,8 @@ import { createBot } from './bot.js';
 import { buildNav } from './nav.js';
 import { createGame, stepGame, WEAPONS, WEAPON_KEYS } from './game.js';
 import { look, eye, surfaceOf, TICK, DEFAULTS } from './sim.js';
-import { normal } from './arena.js';
-import { add, len } from './vec.js';
+import { normal, NORTH, EAST } from './arena.js';
+import { add, mul, dot, cross, len } from './vec.js';
 import { createHost, createGuest } from './duel.js';
 import { openRoom, joinRoom } from './link.js';
 
@@ -27,7 +27,7 @@ try { Object.assign(tune, JSON.parse(localStorage.getItem('duality-tuning') || '
 const nav = buildNav(), sound = createSound();
 // Online: net.duel runs the match. The host is player 0, as in a match against the bot, and the guest is player 1.
 let ME = 0, net = null, connecting = false, room = null, matches = 0;
-let w, bot, prev, pick = null, playing = false, third = false, locked = false, bank = 0;
+let w, bot, prev, entering = true, pick = null, playing = false, third = false, locked = false, bank = 0;
 const snap = (p) => ({ eye: eye(p.s), up: p.s.up, fwd: p.s.fwd, pitch: p.s.pitch });
 const me = () => w.players[ME];
 const them = () => (net ? 'Your friend' : 'The bot');
@@ -44,6 +44,7 @@ function begin() {
   prev = w.players.map(snap);
   bank = 0;
   pick = null;
+  entering = true;
 }
 newMatch();
 const view = createView(canvas, w);
@@ -198,7 +199,7 @@ const input = createInput(canvas, { jump: $('jump'), fire: $('fire') }, {
   onKey(code) {
     if (code === 'KeyV') third = !third;
     if (code === 'KeyQ') cycle(1);
-    if (/^Digit[1-4]$/.test(code)) pick = WEAPON_KEYS[code[5] - 1];
+    if (/^Digit[1-6]$/.test(code)) pick = WEAPON_KEYS[code[5] - 1];
     if (code === 'KeyP' || code === 'Escape') pause();
   },
 });
@@ -225,6 +226,28 @@ showNet();
 // HUD
 $('guns').innerHTML = WEAPON_KEYS.map((k, i) => `<button class="gun" id="g-${k}" aria-label="${WEAPONS[k].name}"><kbd>${i + 1}</kbd><span>${WEAPONS[k].name}</span><b></b></button>`).join('');
 for (const k of WEAPON_KEYS) $('g-' + k).addEventListener('pointerdown', () => (pick = k));
+// Compass: a strip of world directions, placed by where they lie from the way you face. Turned over on the roof,
+// east really is to your left when you look north, and the strip shows that.
+const POINTS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'], TICKS = Array.from({ length: 24 }, (_, i) => i * 15);
+const bearing = (deg) => add(mul(NORTH, Math.cos((deg * Math.PI) / 180)), EAST, Math.sin((deg * Math.PI) / 180));
+const headingOf = (d) => ((Math.atan2(dot(d, EAST), dot(d, NORTH)) * 180) / Math.PI + 360) % 360;
+const pointOf = (deg, names = POINTS) => names[Math.round((deg / 360) * names.length) % names.length];
+$('tape').innerHTML = TICKS.map((d) => `<i class="${d % 90 ? (d % 45 ? '' : 'half') : 'main'}">${d % 45 ? '' : POINTS[d / 45]}</i>`).join('');
+const tape = [...$('tape').children];
+function compass(s) {
+  const right = cross(s.fwd, s.up), VIEW = 95;
+  tape.forEach((el, i) => {
+    const d = bearing(TICKS[i]), x = dot(d, right), y = dot(d, s.fwd), off = (Math.atan2(x, y) * 180) / Math.PI;
+    const shown = Math.hypot(x, y) > 0.75 && Math.abs(off) < VIEW;
+    el.style.opacity = shown ? 1 - (Math.abs(off) / VIEW) ** 6 : 0;
+    el.style.transform = `translateX(${(off / VIEW) * 150}px) translateX(-50%)`;
+  });
+  const deg = Math.round(headingOf(s.fwd)) % 360;
+  $('heading').textContent = Math.hypot(s.fwd[0], s.fwd[2]) < 0.35 ? (s.fwd[1] > 0 ? 'Facing up' : 'Facing down') : `${pointOf(deg)} ${deg}°`;
+}
+/** Which wall this is, by the side of the room it stands on: you face it by looking against its normal. */
+const wallName = (n, [x, , z]) => Math.abs(x) < 7 && Math.abs(z) < 15 ? 'Center wall' : Math.hypot(Math.abs(x) - 24, z) < 8 ? 'Pillar' : `${pointOf(headingOf(mul(n, -1)), ['North', 'East', 'South', 'West'])} wall`;
+
 let markFor = 0, redness = 0, newsFor = 0, warp = 0;
 const say = (text, seconds = 2) => { $('news').textContent = text; newsFor = seconds; };
 
@@ -234,8 +257,13 @@ function react(e) {
   if (e.type === 'start') { begin(); say('Fight!'); return; }
   if (e.type === 'spawn' || e.type === 'portal') prev[e.who] = snap(w.players[e.who]);
   view.show(e, w, { me: ME, third });
-  if (e.type === 'shot') sound.play(e.weapon, at, ear);
+  const deep = e.ball ? 1.25 - e.ball * 0.14 : 1; // bigger plasma balls sound deeper and louder
+  if (e.type === 'shot') {
+    sound.play(e.weapon, at, ear, e.ball ? 0.7 + e.ball * 0.15 : 1, deep);
+    if (mine && e.ball === WEAPONS.plasma.balls.length) sound.play('recharge', null, ear);
+  } else if (e.type === 'explode' && e.ball) sound.play('fizz', at, ear, 0.4 + e.ball * 0.2, deep);
   else if (e.type === 'bounce') sound.play('bounce', at, ear, Math.min(1, e.speed / 9));
+  else if (e.type === 'warp') { for (const p of [e.from, e.pos]) sound.play('portal', p, ear, 0.5); }
   else if (e.type === 'pickup') {
     sound.play(e.kind === 'health' ? 'health' : 'gun', at, ear);
     if (mine) say(e.kind === 'health' ? '+25 health' : WEAPONS[e.kind].name, 1.2);
@@ -245,7 +273,7 @@ function react(e) {
   } else if (e.type === 'kill') {
     sound.play(mine ? 'death' : 'kill', null, ear);
     say(e.who === e.by ? (mine ? 'You blew yourself up' : `${them()} went up in smoke`) : mine ? `${them()} fragged you` : `${e.head ? 'Headshot! ' : ''}You fragged ${them().toLowerCase()}`);
-  } else if (e.type === 'spawn') { if (mine) pick = null; }
+  } else if (e.type === 'spawn') { if (mine) pick = null; sound.play('spawn', at, ear, mine ? 0.8 : 1.2); }
   else if (e.type === 'portal') { if (mine) warp = 1; sound.play('portal', at, ear); }
   else sound.play(e.type, at, ear);
 }
@@ -253,7 +281,8 @@ function react(e) {
 function hud(dt, cross) {
   const p = me(), n = normal(p.s.pos);
   $('speed').textContent = len(p.s.vel).toFixed(1);
-  $('surface').textContent = p.s.mode === 'flip' ? 'Flipping' : surfaceOf(n);
+  $('surface').textContent = p.s.mode === 'flip' ? 'Flipping' : surfaceOf(n) === 'Wall' ? wallName(n, p.s.pos) : surfaceOf(n);
+  compass(p.s);
   // Cross-section dial: the dot climbs from floor (bottom) round the wall to the roof (top).
   $('dot').setAttribute('transform', `translate(${Math.max(-21, Math.min(21, Math.hypot(n[0], n[2]) * 30))} ${n[1] * 13})`);
   $('health').textContent = p.health;
@@ -275,6 +304,11 @@ function hud(dt, cross) {
   if (newsFor <= 0) $('news').textContent = p.dead ? 'Respawning' : '';
   $('mark').style.opacity = markFor > 0 ? 1 : 0;
   $('red').style.opacity = p.dead ? 0.8 : redness;
+  $('balls').style.visibility = p.weapon === 'plasma' && !p.dead ? 'visible' : 'hidden';
+  // Balls left to fire. While recharging, they fill up one by one.
+  const { balls, recharge } = WEAPONS.plasma, spent = p.balls >= balls.length ? Math.ceil((p.rest / recharge) * balls.length) : p.balls;
+  balls.forEach((_, i) => $('balls').children[i].classList.toggle('used', p.balls >= balls.length ? i >= balls.length - spent : i < spent));
+  $('balls').classList.toggle('wait', p.balls >= balls.length);
   $('scope').style.opacity = zooming() ? 1 : 0;
   $('cross').style.transform = `translate(${cross[0]}px, ${cross[1]}px)`;
   $('cross').style.visibility = p.dead ? 'hidden' : '';
@@ -285,6 +319,7 @@ function advance(dt) {
   if (net && clock() - net.duel.heard > LOST_AFTER) dropped(net.role === 'host' ? 'Lost the connection to your friend. The same link still works if they want to come back.' : 'Lost the connection to your friend.');
   const guest = net?.role === 'guest' ? net.duel : null;
   guest?.pass(dt);
+  if (entering) { entering = false; for (const p of w.players) react({ type: 'spawn', who: p.id }); }
   while (bank >= TICK) {
     prev = w.players.map(snap);
     const mine = { ...input.command(), weapon: pick };
@@ -306,7 +341,7 @@ function draw(dt) {
     poses[ME].eye = add(poses[ME].eye, net.duel.slip);
   }
   const mine = poses[ME];
-  sound.rockets(running() ? w.rockets : [], mine);
+  sound.rockets(running() ? w.rockets.filter((r) => !r.ball) : [], mine);
   hud(dt, view.render(w, poses, time, running() ? dt : 0, { me: ME, alpha, third, fov: tune.fov, zoom: zooming() }));
 }
 let last = performance.now();

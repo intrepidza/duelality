@@ -1,7 +1,7 @@
 // Player movement. No rendering, input or clock in here: state + command + dt gives the next state,
 // so bots can drive it now and a server can later. State is plain JSON.
 import { add, mul, dot, len, cross, norm, flat, rot } from './vec.js';
-import { field, normal, project, surfacePoint, throughPortal, PADS, PAD_RADIUS, PORTALS, PORTAL_RADIUS, SPAWNS } from './arena.js';
+import { field, normal, project, surfacePoint, throughPortal, PADS, PAD_RADIUS, BOOSTS, PORTALS, PORTAL_RADIUS, SPAWNS } from './arena.js';
 
 export const TICK = 1 / 125;
 // Body measurements at size 1, in metres above the feet.
@@ -13,6 +13,7 @@ export const CENTRE = 0.9; // body centre above the feet; pad flips turn around 
 export const DEFAULTS = {
   speed: 10, accel: 10, airAccel: 1, friction: 6, stopSpeed: 3,
   gravity: 25, jump: 8.4, padSpeed: 30, maxSpeed: 28,
+  boostSpeed: 22, boostLift: 9, // forward pads: along the pad's direction, and off the surface
   wallBoost: 0.2, // extra run speed on walls: 0.2 is 20% faster
   // Every hop needs its own press. Pressed up to hopEarly seconds before landing it fires on touchdown;
   // friction starts hopLate seconds after landing. Between those, a hop keeps all its speed.
@@ -84,9 +85,11 @@ function wishDir(s, cmd, n) {
   return l > 1e-4 ? { dir: mul(f, 1 / l), amount: Math.min(len(w), 1) } : { dir: [0, 0, 0], amount: 0 };
 }
 
+/** Pads first, then forward pads. */
+const ALL_PADS = [...PADS, ...BOOSTS];
 function touchedPad(s) {
   if (field(s.pos) > 0.6) return -1;
-  return PADS.findIndex((p) => p.side * s.pos[1] > 3 && Math.hypot(s.pos[0] - p.x, s.pos[2] - p.z) < PAD_RADIUS);
+  return ALL_PADS.findIndex((p) => p.side * s.pos[1] > 3 && Math.hypot(s.pos[0] - p.x, s.pos[2] - p.z) < PAD_RADIUS);
 }
 
 function touchedPortal(s) {
@@ -94,7 +97,7 @@ function touchedPortal(s) {
   return PORTALS.findIndex(([x]) => x * s.pos[0] > 0 && Math.abs(s.pos[0]) > 30 && Math.hypot(s.pos[1], s.pos[2]) < PORTAL_RADIUS);
 }
 
-/** Advance one tick. cmd: { forward, right: -1..1, jump: bool }. Returns 'jump', 'pad', 'portal', 'land' or null. */
+/** Advance one tick. cmd: { forward, right: -1..1, jump: bool }. Returns 'jump', 'pad', 'boost', 'portal', 'land' or null. */
 export function step(s, cmd, dt, t = DEFAULTS) {
   let event = null;
   s.pressed = cmd.jump && !s.held ? 0 : s.pressed + dt;
@@ -173,6 +176,13 @@ export function step(s, cmd, dt, t = DEFAULTS) {
   if (pad < 0) s.pad = -1;
   else if (pad !== s.pad) {
     s.pad = pad;
+    const { dir } = ALL_PADS[pad];
+    if (dir) {
+      n = normal(s.pos);
+      s.vel = add(mul(norm(flat(dir, n)), t.boostSpeed), n, t.boostLift);
+      s.mode = 'air';
+      return 'boost';
+    }
     const away = [0, -PADS[pad].side, 0];
     s.pos = add(s.pos, s.up, CENTRE * s.size);
     s.vel = add(flat(s.vel, away), away, t.padSpeed);

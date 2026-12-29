@@ -3,15 +3,21 @@
 // Online, the player who joined runs this too, to show their own moves before the host confirms them. Their copy
 // sets w.me, which makes it a guess: it moves and pushes that one player, but never decides damage or pickups.
 import { add, mul, dot, len, cross, norm, flat } from './vec.js';
-import { field, normal, raycast, surfacePoint, PICKUPS, SPAWNS } from './arena.js';
+import { field, normal, raycast, surfacePoint, atPortal, portalExit, PICKUPS, SPAWNS } from './arena.js';
 import { spawn, step, look, eye, feet, viewDir, knock, DEFAULTS, CENTRE } from './sim.js';
 
-// refire in seconds, spread in radians
+// refire in seconds, spread in radians, damage per bullet or pellet
 export const WEAPONS = {
   machine: { name: 'Machine gun', damage: 7, refire: 0.1, spread: 0.014, start: 100, pickup: 50, max: 200 },
   rocket: { name: 'Rocket launcher', damage: 100, refire: 0.8, speed: 28, splash: 3.75, start: 0, pickup: 10, max: 30 },
   sniper: { name: 'Sniper rifle', damage: 70, head: 2, refire: 1.4, spread: 0, start: 0, pickup: 8, max: 20 },
   grenade: { name: 'Grenade launcher', damage: 100, refire: 0.8, speed: 21, lob: 3, fuse: 2.5, splash: 4.5, start: 0, pickup: 8, max: 20 },
+  shotgun: { name: 'Shotgun', damage: 8, pellets: 10, refire: 0.9, spread: 0.075, start: 0, pickup: 10, max: 30 },
+  // Four balls, each bigger than the last, then `recharge` seconds before the first again. damage and splash are the biggest ball's.
+  plasma: {
+    name: 'Plasma gun', damage: 50, refire: 0.28, speed: 32, splash: 2.75, recharge: 2, start: 0, pickup: 20, max: 60,
+    balls: [{ radius: 0.13, damage: 14, splash: 0.9 }, { radius: 0.2, damage: 22, splash: 1.4 }, { radius: 0.3, damage: 34, splash: 2 }, { radius: 0.44, damage: 50, splash: 2.75 }],
+  },
 };
 export const WEAPON_KEYS = Object.keys(WEAPONS);
 export const MAX_HEALTH = 100;
@@ -19,6 +25,7 @@ const HEAL = 25, HEALTH_RETURN = 15, GUN_RETURN = 10, PICKUP_REACH = 1.3, RESPAW
 const PUSH = 0.14; // metres per second of knockback per point of damage
 // Explosions throw enemies: a base shove plus lift, so they leave the ground and friction can't stop them.
 const BLAST_SHOVE = 6, BLAST_LIFT = 5;
+const MAX_WARPS = 6; // so nothing can loop between the portals for ever
 const GRENADE_GRAVITY = 22, GRENADE_BOUNCE = 0.5, GRENADE_GRIP = 0.82, GRENADE_RADIUS = 0.12;
 const BODY = { low: 0.4, high: 1.25, radius: 0.42 }, HEAD = { height: 1.62, radius: 0.28 };
 
@@ -30,6 +37,7 @@ export const centre = (p) => add(feet(p.s), p.s.up, CENTRE * p.s.size);
 
 const loadout = () => ({
   health: MAX_HEALTH, weapon: 'machine', cool: 0, dead: 0,
+  balls: 0, rest: 0, // plasma balls fired since the last recharge, and seconds until they are back
   ammo: Object.fromEntries(WEAPON_KEYS.map((k) => [k, WEAPONS[k].start])),
   owned: Object.fromEntries(WEAPON_KEYS.map((k) => [k, k === 'machine'])),
 });
@@ -70,22 +78,29 @@ function hitSphere(from, dir, c, r) {
   const t = -b - Math.sqrt(Math.max(q, 0));
   return q >= 0 && t > 0 ? t : Infinity;
 }
-function hitPlayer(from, dir, s) {
-  const f = feet(s), k = s.size, head = hitSphere(from, dir, add(f, s.up, HEAD.height * k), HEAD.radius * k);
+function hitPlayer(from, dir, s, grow = 0) {
+  const f = feet(s), k = s.size, head = hitSphere(from, dir, add(f, s.up, HEAD.height * k), HEAD.radius * k + grow);
   let body = Infinity;
-  for (let i = 0; i <= 4; i++) body = Math.min(body, hitSphere(from, dir, add(f, s.up, (BODY.low + ((BODY.high - BODY.low) * i) / 4) * k), BODY.radius * k));
+  for (let i = 0; i <= 4; i++) body = Math.min(body, hitSphere(from, dir, add(f, s.up, (BODY.low + ((BODY.high - BODY.low) * i) / 4) * k), BODY.radius * k + grow));
   return { t: Math.min(head, body), head: head < body };
 }
 
 /** What a shot from `from` along `dir` meets first. seen: where the shooter saw the others, if not where they are now. */
-export function trace(w, from, dir, ignore, seen = {}) {
-  const best = { t: raycast(from, dir), player: null, head: false };
+export function trace(w, from, dir, ignore, seen = {}, grow = 0) {
+  const best = { t: raycast(from, dir) - grow, player: null, head: false };
   for (const p of w.players) {
     if (p === ignore || p.dead) continue;
-    const h = hitPlayer(from, dir, seen[p.id] ?? p.s);
+    const h = hitPlayer(from, dir, seen[p.id] ?? p.s, grow);
     if (h.t < best.t) Object.assign(best, { t: h.t, player: p, head: h.head });
   }
   return best;
+}
+/** A bullet's whole flight: like trace, but a portal carries it on once. `via` is then where it went in and came out. */
+function shootRay(w, from, dir, shooter, seen) {
+  const first = trace(w, from, dir, shooter, seen), end = add(from, dir, first.t);
+  if (first.player || !atPortal(end)) return { ...first, to: end };
+  const out = portalExit(end), second = trace(w, out, dir, shooter, seen);
+  return { ...second, to: add(out, dir, second.t), via: [end, out] };
 }
 export function canSee(a, b) {
   const d = add(b, a, -1), l = len(d);
@@ -94,37 +109,44 @@ export function canSee(a, b) {
 
 function fire(w, p, seen) {
   const gun = WEAPONS[p.weapon], from = eye(p.s);
-  let dir = viewDir(p.s);
+  const dir = viewDir(p.s);
   p.ammo[p.weapon]--;
   p.shots++;
   p.cool = gun.refire;
   if (gun.speed) {
     const shot = { id: p.shots * 2 + p.id, owner: p.id, pos: add(from, dir, 0.5), vel: mul(dir, gun.speed) };
     if (gun.fuse) w.grenades.push({ ...shot, vel: add(shot.vel, p.s.up, gun.lob), up: p.s.up, fuse: gun.fuse });
+    else if (gun.balls) { shot.ball = ++p.balls; p.rest = gun.recharge; w.rockets.push(shot); }
     else w.rockets.push(shot);
-    w.events.push({ type: 'shot', who: p.id, weapon: p.weapon, from });
+    w.events.push({ type: 'shot', who: p.id, weapon: p.weapon, from, ball: shot.ball });
     return;
   }
-  if (gun.spread) {
-    const a = scatter(p, 1) * Math.PI * 2, r = Math.sqrt(scatter(p, 2)) * gun.spread, side = cross(p.s.fwd, p.s.up);
-    dir = norm(add(add(dir, side, Math.cos(a) * r), cross(side, dir), Math.sin(a) * r));
+  // Every pellet is traced on its own, but each player hit is hurt once with the total.
+  const paths = [], hits = new Map(), side = cross(p.s.fwd, p.s.up), top = cross(side, dir);
+  for (let i = 0; i < (gun.pellets ?? 1); i++) {
+    const a = scatter(p, 2 * i + 1) * Math.PI * 2, r = Math.sqrt(scatter(p, 2 * i + 2)) * gun.spread;
+    const way = gun.spread ? norm(add(add(dir, side, Math.cos(a) * r), top, Math.sin(a) * r)) : dir;
+    const hit = shootRay(w, from, way, p, seen), sum = hits.get(hit.player) ?? { amount: 0, head: false };
+    paths.push({ to: hit.to, hit: hit.player?.id ?? null, via: hit.via });
+    if (!hit.player) continue;
+    const head = hit.head && !!gun.head;
+    hits.set(hit.player, { amount: sum.amount + gun.damage * (head ? gun.head : 1), head: sum.head || head });
   }
-  const hit = trace(w, from, dir, p, seen);
-  w.events.push({ type: 'shot', who: p.id, weapon: p.weapon, from, to: add(from, dir, hit.t), hit: hit.player?.id ?? null });
-  if (hit.player) hurt(w, hit.player, p, gun.damage * (hit.head && gun.head ? gun.head : 1), mul(dir, gun.damage * PUSH), hit.head && !!gun.head);
+  w.events.push({ type: 'shot', who: p.id, weapon: p.weapon, from, paths });
+  for (const [target, { amount, head }] of hits) hurt(w, target, p, amount, mul(dir, (head ? amount / gun.head : amount) * PUSH), head);
 }
 
 function explode(w, shot, kind, direct) {
-  const { damage, splash } = WEAPONS[kind], by = w.players[shot.owner];
+  const { damage, splash } = shot.ball ? WEAPONS.plasma.balls[shot.ball - 1] : WEAPONS[kind], by = w.players[shot.owner];
   const at = add(shot.pos, normal(shot.pos), 0.15);
-  w.events.push({ type: 'explode', pos: at, id: shot.id });
+  w.events.push({ type: 'explode', pos: at, id: shot.id, ball: shot.ball });
   for (const p of w.players) {
     if (p.dead) continue;
     const away = add(centre(p), at, -1), gap = Math.max(len(away) - BODY.radius * p.s.size, 0);
     const amount = p === direct ? damage : damage * (1 - gap / splash);
     if (amount <= 0 || (p !== direct && !canSee(at, centre(p)))) continue;
     let push = mul(norm(away), amount * PUSH);
-    if (p !== by) push = add(add(push, norm(away), BLAST_SHOVE), p.s.up, BLAST_LIFT);
+    if (p !== by) { const k = damage / 100; push = add(add(push, norm(away), BLAST_SHOVE * k), p.s.up, BLAST_LIFT * k); }
     hurt(w, p, by, amount, push, false, kind);
   }
 }
@@ -132,11 +154,22 @@ function explode(w, shot, kind, direct) {
 /** Who a rocket or grenade can hit. A guess leaves hits on the other player to the host. */
 const targets = (w, shot) => w.players.filter((p) => p.id !== shot.owner && !p.dead && (!guessing(w) || p.id === w.me));
 
+/** Rockets and plasma balls fly straight. */
+/** Send a rocket, ball or grenade out of the other portal, keeping its velocity. */
+function warp(w, shot, gap) {
+  const from = shot.pos;
+  shot.pos = portalExit(from, gap);
+  shot.warps = (shot.warps ?? 0) + 1;
+  w.events.push({ type: 'warp', owner: shot.owner, from, pos: shot.pos });
+}
+
 function moveRocket(w, r, dt) {
-  const dir = norm(r.vel), dist = len(r.vel) * dt, hit = trace({ players: targets(w, r) }, r.pos, dir);
-  r.pos = add(r.pos, dir, Math.min(hit.t, dist));
+  const dir = norm(r.vel), dist = len(r.vel) * dt, grow = r.ball ? WEAPONS.plasma.balls[r.ball - 1].radius : 0;
+  const hit = trace({ players: targets(w, r) }, r.pos, dir, null, {}, grow);
+  r.pos = add(r.pos, dir, Math.max(0, Math.min(hit.t, dist)));
   if (hit.t > dist) return true;
-  explode(w, r, 'rocket', hit.player);
+  if (!hit.player && !(r.warps >= MAX_WARPS) && atPortal(r.pos, grow + 0.1)) { warp(w, r, grow + 0.05); return true; }
+  explode(w, r, r.ball ? 'plasma' : 'rocket', hit.player);
   return false;
 }
 
@@ -154,6 +187,11 @@ function moveGrenade(w, g, dt) {
   const depth = GRENADE_RADIUS - field(g.pos);
   if (depth > 0) {
     const wall = normal(g.pos), into = dot(g.vel, wall);
+    if (into < -1.5 && !(g.warps >= MAX_WARPS) && atPortal(g.pos)) {
+      warp(w, g, GRENADE_RADIUS + 0.05);
+      if (dot(g.up, wall) > 0.5) g.up = normal(g.pos);
+      return true;
+    }
     g.pos = add(g.pos, wall, depth);
     g.up = wall;
     if (into < 0) {
@@ -199,9 +237,12 @@ function act(w, p, cmd, dt, tune) {
   if (moved) w.events.push({ type: moved, who: p.id });
 
   p.cool = Math.max(0, p.cool - dt);
+  p.rest = Math.max(0, p.rest - dt);
+  if (!p.rest) p.balls = 0;
   if (cmd.weapon) selectWeapon(p, cmd.weapon);
-  if (!p.ammo[p.weapon]) selectWeapon(p, ['rocket', 'sniper', 'grenade', 'machine'].find((k) => p.owned[k] && p.ammo[k]));
-  if (cmd.fire && p.cool <= 0 && p.ammo[p.weapon]) fire(w, p, cmd.seen);
+  if (!p.ammo[p.weapon]) selectWeapon(p, ['rocket', 'plasma', 'shotgun', 'sniper', 'grenade', 'machine'].find((k) => p.owned[k] && p.ammo[k]));
+  const charged = p.weapon !== 'plasma' || p.balls < WEAPONS.plasma.balls.length;
+  if (cmd.fire && charged && p.cool <= 0 && p.ammo[p.weapon]) fire(w, p, cmd.seen);
   if (p.dead || guessing(w)) return;
   for (const item of w.pickups) if (!item.wait && len(add(feet(p.s), item.pos, -1)) < PICKUP_REACH) collect(w, p, item);
 }

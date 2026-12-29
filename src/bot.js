@@ -21,7 +21,7 @@ export function createBot(nav, skill = 'normal', random = Math.random) {
   /** Weigh everything worth running to by how useful it is and how long it takes to reach. */
   function choose(w, me, foe) {
     const trips = nav.from(feet(me.s));
-    const armed = ['rocket', 'sniper', 'grenade'].some((g) => me.owned[g] && me.ammo[g]);
+    const armed = ['rocket', 'sniper', 'grenade', 'shotgun', 'plasma'].some((g) => me.owned[g] && me.ammo[g]);
     const goals = w.pickups.filter((i) => i.wait < 1).map((i) => {
       if (i.kind === 'health') return [i.pos, ((MAX_HEALTH - me.health) / MAX_HEALTH) * 2.2];
       const gun = WEAPONS[i.kind];
@@ -37,10 +37,12 @@ export function createBot(nav, skill = 'normal', random = Math.random) {
   function pickGun(me, dist) {
     const has = (g) => me.owned[g] && me.ammo[g];
     if (has('sniper') && dist > 20) return 'sniper';
+    if (has('shotgun') && dist < 7) return 'shotgun';
+    if (has('plasma') && me.balls < WEAPONS.plasma.balls.length && dist > 4 && dist < 20) return 'plasma'; // other guns while it recharges
     if (has('rocket') && dist > 4.5 && dist < 24) return 'rocket';
     if (has('grenade') && dist > 5 && dist < 13) return 'grenade';
     if (has('machine')) return 'machine';
-    return ['sniper', 'rocket', 'grenade'].find(has) ?? null;
+    return ['sniper', 'rocket', 'grenade', 'shotgun', 'plasma'].find(has) ?? null;
   }
 
   return function think(w, me, dt) {
@@ -83,8 +85,9 @@ export function createBot(nav, skill = 'normal', random = Math.random) {
     let aim = go;
     if (visible) {
       let at = centre(foe);
-      if (me.weapon === 'rocket') {
-        const lead = add(foe.s.mode === 'ground' ? add(foe.s.pos, foe.s.up, 0.25) : at, foe.s.vel, (dist / WEAPONS.rocket.speed) * 0.85);
+      if (me.weapon === 'rocket' || me.weapon === 'plasma') {
+        const low = me.weapon === 'rocket' && foe.s.mode === 'ground'; // rockets go for the feet, to splash
+        const lead = add(low ? add(foe.s.pos, foe.s.up, 0.25) : at, foe.s.vel, (dist / WEAPONS[me.weapon].speed) * 0.85);
         if (canSee(from, lead)) at = lead;
       } else if (me.weapon === 'grenade') {
         const { speed, lob } = WEAPONS.grenade, time = dist / speed;
@@ -105,7 +108,7 @@ export function createBot(nav, skill = 'normal', random = Math.random) {
       off = Math.hypot(dy * Math.cos(s.pitch), dp);
     }
 
-    const tolerance = { machine: 0.1, rocket: 0.08, grenade: 0.1, sniper: 0.02 }[me.weapon];
+    const tolerance = { machine: 0.1, rocket: 0.08, grenade: 0.1, sniper: 0.02, shotgun: 0.12, plasma: 0.08 }[me.weapon];
     const safe = !WEAPONS[me.weapon].splash || raycast(from, viewDir(s)) > 4;
     return {
       forward: dot(want, s.fwd), right: dot(want, right), jump, yaw, pitch, weapon,

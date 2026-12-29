@@ -20,6 +20,11 @@ export const PADS = [
   [12, -11, 1], [-12, 11, 1], [24, 11, 1], [-24, -11, 1],
 ].map(([x, z, side]) => ({ x, z, side }));
 
+// Forward pads throw you along the surface you're on, the way `dir` points. Compass: north is -z, east is +x.
+// One each side of the centre wall. West side: floor faces north, roof south. East side: the other way round.
+export const NORTH = [0, 0, -1], EAST = [1, 0, 0], SOUTH = [0, 0, 1], WEST = [-1, 0, 0];
+export const BOOSTS = [[-9, 0, -1, NORTH], [9, 0, -1, SOUTH], [-9, 0, 1, SOUTH], [9, 0, 1, NORTH]].map(([x, z, side, dir]) => ({ x, z, side, dir }));
+
 const room = (x, z, [hx, hz, r]) => {
   const qx = Math.abs(x) - hx + r, qz = Math.abs(z) - hz + r;
   return r - Math.hypot(Math.max(qx, 0), Math.max(qz, 0)) - Math.min(Math.max(qx, qz), 0);
@@ -89,12 +94,21 @@ export function raycast(from, dir, max = 150) {
 export const PORTAL_RADIUS = 2.2;
 export const PORTALS = [[37.5, 0, 0], [-37.5, 0, 0]];
 export const throughPortal = ([x, y, z]) => [-x, y, -z];
+// A shot flies into the wall, so it comes out of the other portal still heading the way it was aimed, at the same
+// height and offset, as if the two were one window.
+export const atPortal = (p, reach = 0.1) => Math.abs(p[0]) > 30 && Math.hypot(p[1], p[2]) < PORTAL_RADIUS && field(p) < reach;
+/** Where a shot that hits a portal at p comes out, `gap` clear of the wall. */
+export function portalExit(p, gap = 0.05) {
+  const q = project([-p[0], p[1], p[2]], 5);
+  return add(q, normal(q), gap);
+}
 
 // Guns and health sit only on the flat red floor and blue roof, never on the cream walls.
 export const PICKUPS = [
   ['rocket', 0, -20, -1], ['rocket', 0, 20, 1],
   ['sniper', 12, 0, -1], ['sniper', -12, 0, 1],
-  ['machine', -24, -11, -1], ['machine', 24, -11, 1],
+  ['shotgun', -24, -11, -1], ['shotgun', 24, -11, 1],
+  ['plasma', -12, 15, -1], ['plasma', 12, 15, 1],
   ['grenade', 24, 11, -1], ['grenade', -24, 11, 1],
   ['health', 0, 20, -1], ['health', -12, 0, -1], ['health', 17, -11, -1],
   ['health', 0, -20, 1], ['health', 12, 0, 1], ['health', -17, 11, 1],

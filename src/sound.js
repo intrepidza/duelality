@@ -6,6 +6,7 @@ import { add, cross, dot, len } from './vec.js';
 const RECORDED = {
   machine: [['machine'], 0.5, 0.06], rocket: [['rocket'], 0.75, 0.04], grenade: [['grenade'], 0.75, 0.05], sniper: [['sniper'], 0.85, 0.03],
   explode: [['explode1', 'explode2'], 1, 0.08], bounce: [['bounce'], 0.45, 0.12], bolt: [['bolt'], 0.3, 0.03], gun: [['gun'], 0.45, 0.04],
+  shotgun: [['shotgun'], 0.95, 0.04], plasma: [['plasma'], 0.6, 0.03], fizz: [['fizz'], 0.7, 0.06], recharge: [['recharge'], 0.35, 0], spawn: [['spawn'], 0.6, 0.02],
   hit: [['hit'], 0.85, 0.05], head: [['head'], 1, 0.02],
 };
 const FILES = [...new Set(Object.values(RECORDED).flatMap(([f]) => f)), 'motor'];
@@ -49,12 +50,18 @@ export function createSound() {
     jump: (v) => tone('triangle', 180, 320, 0.12, 0.1, v),
     land: (v) => tone('sine', 110, 50, 0.12, 0.2, v),
     pad: (v) => tone('sawtooth', 160, 1100, 0.4, 0.06, v),
+    boost: (v) => { hiss(700, 4500, 0.3, 0.25, v); tone('sawtooth', 220, 620, 0.25, 0.07, v); },
     portal: (v) => { tone('sine', 900, 180, 0.45, 0.2, v); tone('triangle', 300, 1400, 0.35, 0.1, v); hiss(300, 5000, 0.4, 0.15, v); },
     machine: (v) => { hiss(3800, 500, 0.09, 0.22, v); tone('square', 190, 70, 0.06, 0.06, v); },
     rocket: (v) => { hiss(900, 200, 0.4, 0.4, v); tone('sine', 150, 45, 0.3, 0.25, v); },
     grenade: (v) => { tone('sine', 260, 70, 0.18, 0.4, v); hiss(1200, 200, 0.12, 0.2, v); },
     sniper: (v) => { hiss(6000, 300, 0.35, 0.32, v); tone('sawtooth', 900, 60, 0.3, 0.1, v); },
     explode: (v) => { hiss(1400, 60, 0.8, 0.7, v); tone('sine', 95, 28, 0.6, 0.5, v); },
+    shotgun: (v) => { hiss(3000, 200, 0.3, 0.6, v); tone('sine', 140, 40, 0.25, 0.5, v); },
+    plasma: (v) => { tone('sawtooth', 700, 160, 0.18, 0.12, v); tone('sine', 220, 60, 0.18, 0.3, v); },
+    fizz: (v) => { hiss(5000, 300, 0.3, 0.3, v); tone('sine', 200, 50, 0.25, 0.3, v); },
+    recharge: (v) => tone('triangle', 120, 900, 1.9, 0.06, v),
+    spawn: (v) => { tone('sine', 220, 1100, 0.45, 0.2, v); tone('triangle', 330, 1650, 0.4, 0.1, v); hiss(400, 6000, 0.4, 0.1, v); },
     bounce: (v) => tone('triangle', 1300, 700, 0.07, 0.12, v),
     bolt: () => {},
     hit: (v) => tone('sine', 950, 900, 0.09, 0.4, v),
@@ -92,8 +99,8 @@ export function createSound() {
       for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
       raw.forEach(async (r, i) => { const b = await r; if (b) clips[FILES[i]] = await ctx.decodeAudioData(b); });
     },
-    /** at: world position, or null for sounds in your own head. */
-    play(name, at, ear, loud = 1) {
+    /** at: world position, or null for sounds in your own head. speed also shifts pitch: below 1 is deeper. */
+    play(name, at, ear, loud = 1, speed = 1) {
       if (!ctx || !noise) return;
       const v = heard(at, ear);
       v.gain *= loud;
@@ -102,7 +109,7 @@ export function createSound() {
       if (!clip) { SYNTH[name](v); return; }
       const n = ctx.createBufferSource();
       n.buffer = clip;
-      n.playbackRate.value = 1 + (Math.random() * 2 - 1) * vary;
+      n.playbackRate.value = speed * (1 + (Math.random() * 2 - 1) * vary);
       n.connect(chain(volume * v.gain, v.pan, v.to).g);
       n.start();
       LAYER[name]?.(v);

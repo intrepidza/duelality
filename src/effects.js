@@ -35,6 +35,12 @@ export function createEffects(scene) {
     smoke: (at, k = 1) => spawn(BALL, '#e9d9c2', add(at, jitter(0.05)), { life: 0.5, size: [0.08 * k, 0.28 * k], opacity: [0.45, 0] }),
     burst: (at, colour, size) => spawn(BALL, colour, at, { life: 0.3, size: [0.3, size], opacity: [0.6, 0] }),
     flash: (at, colour, size) => spawn(BALL, colour, at, { life: 0.06, size: [size, size * 0.5] }),
+    /** size: splash radius in metres. */
+    plasma(at, colour, size) {
+      spawn(BALL, '#ffffff', at, { life: 0.12, size: [size * 0.2, size * 0.5], opacity: [1, 0] });
+      spawn(BALL, colour, at, { life: 0.3, size: [size * 0.3, size * 0.85], opacity: [0.65, 0] });
+      this.sparks(at, colour, Math.round(6 + size * 5), 3 + size * 2, 0.05 + size * 0.02);
+    },
     explosion(at) {
       spawn(BALL, '#fff6d0', at, { life: 0.16, size: [0.6, 2.0], opacity: [1, 0] });
       spawn(BALL, '#ffb02e', at, { life: 0.34, size: [0.5, 2.9], opacity: [0.75, 0] });

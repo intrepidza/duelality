@@ -61,7 +61,7 @@ test('a guest who aims at a running opponent on their own screen hits them', () 
     face(b.s, add(a.s.pos, a.s.up, 1.1));
     return { ...idle, fire: true };
   });
-  const fired = net.hostLog.filter((e) => e.type === 'shot' && e.who === 1), hits = fired.filter((e) => e.hit === 0);
+  const fired = net.hostLog.filter((e) => e.type === 'shot' && e.who === 1), hits = fired.filter((e) => e.paths[0].hit === 0);
   shots = net.log.filter((e) => e.type === 'shot' && e.who === 1).length;
   assert.ok(fired.length >= 4);
   assert.equal(shots, fired.length, 'each shot is shown once');
@@ -70,9 +70,9 @@ test('a guest who aims at a running opponent on their own screen hits them', () 
 
 test('rockets, grenades and hits show once each on both sides', () => {
   let t = 0;
-  const net = online({ setup: (w) => { put(w.players[0], 10, 16, [0, 0, -1]); put(w.players[1], 10, 6, [0, 0, 1]); for (const p of w.players) for (const k of ['rocket', 'grenade']) { p.owned[k] = true; p.ammo[k] = 20; } } });
+  const net = online({ setup: (w) => { put(w.players[0], 10, 16, [0, 0, -1]); put(w.players[1], 10, 6, [0, 0, 1]); for (const p of w.players) for (const k of ['rocket', 'grenade', 'plasma', 'shotgun']) { p.owned[k] = true; p.ammo[k] = 20; } } });
   net.run(1);
-  const shoot = (w) => ({ ...idle, right: Math.sin(t++ / 200), fire: true, weapon: t % 1200 < 600 ? 'rocket' : 'grenade' });
+  const shoot = (w) => ({ ...idle, right: Math.sin(t++ / 200), fire: true, weapon: ['rocket', 'grenade', 'plasma', 'shotgun'][Math.floor(t / 400) % 4] });
   net.run(12, shoot, shoot);
   net.run(3.5);
   for (const type of ['explode', 'hurt', 'kill', 'spawn', 'pickup']) assert.equal(net.log.filter((e) => e.type === type).length, net.hostLog.filter((e) => e.type === type).length, type);

@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import { createGame, stepGame, hurt, WEAPONS } from '../src/game.js';
 import { buildNav } from '../src/nav.js';
 import { createBot } from '../src/bot.js';
-import { field, normal, project, surfacePoint, portalPoint, PICKUPS, PORTAL_RADIUS, SPAWNS } from '../src/arena.js';
-import { spawn, step, eye, surfaceOf, TICK, DEFAULTS } from '../src/sim.js';
+import { field, normal, project, surfacePoint, portalPoint, PADS, PAD_RADIUS, BOOSTS, PICKUPS, PORTAL_RADIUS, SPAWNS } from '../src/arena.js';
+import { spawn, step, eye, viewDir, surfaceOf, TICK, DEFAULTS } from '../src/sim.js';
 import { add, len, dot, norm, flat } from '../src/vec.js';
 
 const idle = { forward: 0, right: 0, jump: false, fire: false }, shoot = { ...idle, fire: true };
@@ -38,6 +38,10 @@ test('every gun and health pickup, and every spawn, is on flat red or blue', () 
   }
 });
 
+test('pads and pickups never overlap', () => {
+  const spots = [...PADS, ...BOOSTS].map((p) => ({ ...p, r: PAD_RADIUS })).concat(PICKUPS.map((p) => ({ ...p, r: 0.9 })));
+  spots.forEach((a, i) => spots.slice(i + 1).forEach((b) => { if (a.side === b.side) assert.ok(Math.hypot(a.x - b.x, a.z - b.z) > a.r + b.r, JSON.stringify([a, b])); }));
+});
 test('machine gun wears down a target in front', () => {
   const w = duel(); run(w, [shoot, idle], 1);
   assert.ok(w.players[1].health < 60 && w.players[1].health > 0, `${w.players[1].health}`);
@@ -98,6 +102,50 @@ test('portals: run into either one and come out of the other at the same speed, 
     assert.equal(n, 1); assert.ok(before > 5);
   }
 });
+test('every kind of shot flies through a portal and keeps the direction it was aimed', () => {
+  for (const end of [1, -1]) for (const k of Object.keys(WEAPONS)) {
+    const w = createGame(['A', 'B']), [a, b] = w.players; w.pickups = [];
+    // Just in front of one portal, aiming at it a little to one side. The target waits outside the other one.
+    a.s.pos = [end * 35, -a.s.size * 1.6, 0.3]; a.s.up = [0, 1, 0]; a.s.fwd = norm([end, 0, 0.12]); a.s.pitch = 0; a.s.mode = 'air';
+    place(b, end * 20, -28, -1, [1, 0, 0]);
+    give(a, k, 5);
+    let out = null;
+    b.dead = 99;
+    stepGame(w, [shoot, idle], TICK);
+    const aim = viewDir(a.s);
+    const path = w.events.find((e) => e.type === 'shot').paths?.[0];
+    if (path) {
+      assert.ok(path.via, k); assert.ok(path.via[1][0] * end < -37, k);
+      out = norm(add(path.to, path.via[1], -1));
+      if (k === 'sniper') assert.ok(Math.abs(path.via[1][2] - path.via[0][2]) < 0.05 && Math.abs(path.via[1][1] - path.via[0][1]) < 0.05, 'same spot in the other portal');
+    } else {
+      let exits = 0;
+      for (let i = 0; i < 40; i++) { stepGame(w, [idle, idle], TICK); for (const e of w.events) if (e.type === 'warp') { exits++; out = norm([...w.rockets, ...w.grenades][0].vel); } }
+      assert.equal(exits, 1, k);
+      assert.ok([...w.rockets, ...w.grenades][0].pos[0] * end < -30, k);
+    }
+    assert.ok(dot(out, aim) > (k === 'grenade' ? 0.95 : 0.99), `${k} ${out}`);
+  }
+});
+test('a sniper shot through a portal hits a player waiting beyond the other one', () => {
+  const w = createGame(['A', 'B']), [a, b] = w.players; w.pickups = [];
+  a.s.mode = b.s.mode = 'air';
+  Object.assign(a.s, { pos: [36, -2.2, 0], up: [0, 1, 0], fwd: [1, 0, 0], pitch: 0 });
+  Object.assign(b.s, { pos: [-34, -1.5, 0], up: [0, 1, 0], fwd: [1, 0, 0], pitch: 0 });
+  give(a, 'sniper', 1); stepGame(w, [shoot, idle], TICK);
+  assert.ok(b.health <= 30);
+});
+test('forward pads throw you the way they point and set you down on the same side', () => {
+  for (const pad of BOOSTS) {
+    const s = spawn([pad.x, pad.z, pad.side]); let hits = 0, top = 0, t = 0;
+    for (; t < 2 && !(hits && s.mode === 'ground'); t += TICK) { if (step(s, idle, TICK) === 'boost') hits++; top = Math.max(top, field(s.pos)); }
+    const moved = add(s.pos, surfacePoint(pad), -1);
+    assert.equal(hits, 1);
+    assert.ok(dot(moved, pad.dir) > 10 && Math.abs(moved[0]) < 1.5, `moved ${moved}`);
+    assert.ok(top > 1 && top < 4, `top ${top}`);
+    assert.equal(surfaceOf(normal(s.pos)), pad.side < 0 ? 'Floor' : 'Roof');
+  }
+});
 test('characters scale: a bigger body is hit where a small one is missed', () => {
   for (const [size, hit] of [[1, false], [1.8, true]]) {
     const w = duel(), [a, b] = w.players, tune = { ...DEFAULTS, size };
@@ -108,6 +156,31 @@ test('characters scale: a bigger body is hit where a small one is missed', () =>
     stepGame(w, [shoot, idle], TICK, tune);
     assert.equal(b.health < 100, hit);
   }
+});
+const give = (p, weapon, ammo) => { p.weapon = weapon; p.owned[weapon] = true; p.ammo[weapon] = ammo; };
+test('shotgun: deadly up close, weak far away, and one hit event per blast', () => {
+  const dealt = (gap) => { const w = duel(gap), [a, b] = w.players; give(a, 'shotgun', 5); a.s.pitch = -0.1; stepGame(w, [shoot, idle], TICK); assert.ok(w.events.filter((e) => e.type === 'hurt').length <= 1); assert.equal(a.ammo.shotgun, 4); return 100 - b.health; };
+  assert.ok(dealt(3) >= 64, `close ${dealt(3)}`);
+  assert.ok(dealt(20) <= 32, `far ${dealt(20)}`);
+});
+test('plasma: four balls that grow, two seconds to recharge, then four more', () => {
+  const w = duel(), a = w.players[0], shots = []; let t = 0;
+  give(a, 'plasma', 20); a.s.pitch = 0.4;
+  run(w, [shoot, idle], 4, () => { t += TICK; for (const e of w.events) if (e.type === 'shot') shots.push([t, e.ball]); });
+  assert.deepEqual(shots.slice(0, 8).map((s) => s[1]), [1, 2, 3, 4, 1, 2, 3, 4]);
+  assert.ok(Math.abs(shots[4][0] - shots[3][0] - 2) < 0.02, `recharge ${shots[4][0] - shots[3][0]}`);
+  assert.ok(shots[3][0] - shots[0][0] < 1);
+});
+test('plasma: each ball hurts more than the last, and other guns work while it recharges', () => {
+  const w = duel(5), [a, b] = w.players, damage = [];
+  give(a, 'plasma', 20); a.s.pitch = -0.12;
+  for (let i = 0; i < 4; i++) { b.health = 100; place(b, 10, 9, -1, [0, 0, 1]); stepGame(w, [shoot, idle], TICK); run(w, [idle, idle], 0.35); damage.push(100 - b.health); }
+  assert.deepEqual(damage, WEAPONS.plasma.balls.map((x) => x.damage));
+  run(w, [{ ...shoot, weapon: 'machine' }, idle], 0.5);
+  assert.ok(a.ammo.machine < 100);
+});
+test('the machine gun is never a pickup, and every other gun has one on the floor and one on the roof', () => {
+  for (const k of Object.keys(WEAPONS)) assert.deepEqual(PICKUPS.filter((p) => p.kind === k).map((p) => p.side), k === 'machine' ? [] : [-1, 1], k);
 });
 test('walls stop bullets', () => {
   const w = createGame(['A', 'B']); w.pickups = [];
@@ -156,7 +229,7 @@ test('bots fight each other for five minutes using every surface, gun and pad', 
     for (const p of w.players) assert.ok(p.s.pos.every(Number.isFinite) && field(p.s.pos) > -0.05);
   }
   console.log(JSON.stringify({ count, on, worst: worst.toFixed(2), frags: w.players.map((p) => p.frags), nodes: nav.size }));
-  for (const k of ['shot:machine', 'shot:rocket', 'shot:sniper', 'pickup:health', 'pickup:rocket', 'pickup:sniper', 'shot:grenade', 'pickup:grenade', 'pad']) assert.ok(count[k] > 0, k);
+  for (const k of ['shot:machine', 'shot:rocket', 'shot:sniper', 'pickup:health', 'pickup:rocket', 'pickup:sniper', 'shot:grenade', 'pickup:grenade', 'shot:shotgun', 'pickup:shotgun', 'shot:plasma', 'pickup:plasma', 'pad']) assert.ok(count[k] > 0, k);
   assert.ok(on.Floor && on.Roof && on.Wall);
   assert.ok(worst < 1.5, `stood still ${worst}`);
 });

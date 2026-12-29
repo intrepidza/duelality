@@ -5,7 +5,7 @@ import { createGame, stepGame, WEAPON_KEYS } from './game.js';
 import { eye, TICK, EYE, CENTRE } from './sim.js';
 import { add, len, lerp, norm, flat } from './vec.js';
 
-export const PROTOCOL = 1; // raise when messages change, so two different versions refuse to play
+export const PROTOCOL = 2; // raise when messages change, so two different versions refuse to play
 const SNAPSHOT_EVERY = 3; // ticks
 const RESEND = 14; // recent commands repeated in every message, to ride out losses
 const REMEMBER = 50; // ticks of history the host can look back through for a guest's shot
@@ -18,10 +18,10 @@ const encode = (m) => JSON.stringify(m, short);
 const packBody = (s) => [s.pos, s.vel, s.up, s.fwd, s.pitch, MODES.indexOf(s.mode), s.target, +s.held, Math.min(s.pressed, 99), Math.min(s.landed, 99), s.size, s.portal, s.pad, s.turns];
 const unpackBody = ([pos, vel, up, fwd, pitch, mode, target, held, pressed, landed, size, portal, pad, turns]) =>
   ({ pos, vel, up, fwd, pitch, mode: MODES[mode], target, held: !!held, pressed, landed, size, portal, pad, turns });
-const packPlayer = (p) => [packBody(p.s), p.health, WEAPON_KEYS.indexOf(p.weapon), p.cool, p.dead, WEAPON_KEYS.map((k) => (p.owned[k] ? p.ammo[k] : -1)), p.frags, p.shots];
+const packPlayer = (p) => [packBody(p.s), p.health, WEAPON_KEYS.indexOf(p.weapon), p.cool, p.dead, WEAPON_KEYS.map((k) => (p.owned[k] ? p.ammo[k] : -1)), p.frags, p.shots, p.balls, p.rest];
 const byWeapon = (f) => Object.fromEntries(WEAPON_KEYS.map((k, i) => [k, f(i)]));
-const unpackPlayer = ([s, health, weapon, cool, dead, ammo, frags, shots]) =>
-  ({ s: unpackBody(s), health, weapon: WEAPON_KEYS[weapon], cool, dead, frags, shots, owned: byWeapon((i) => ammo[i] >= 0), ammo: byWeapon((i) => Math.max(0, ammo[i])) });
+const unpackPlayer = ([s, health, weapon, cool, dead, ammo, frags, shots, balls, rest]) =>
+  ({ s: unpackBody(s), health, weapon: WEAPON_KEYS[weapon], cool, dead, frags, shots, balls, rest, owned: byWeapon((i) => ammo[i] >= 0), ammo: byWeapon((i) => Math.max(0, ammo[i])) });
 
 const packCommand = (c) => [c.n, c.forward, c.right, +c.jump + 2 * +c.fire, WEAPON_KEYS.indexOf(c.weapon), ...c.aim, c.pitch, c.turns, c.view];
 const unpackCommand = ([n, forward, right, keys, weapon, x, y, z, pitch, turns, view]) =>
@@ -65,7 +65,7 @@ export function createHost(w, match, send) {
       if (events.length > 80) events = events.slice(-80);
       if (tick % SNAPSHOT_EVERY === 0) send(encode({
         k: 's', m: match, t: tick, n: done, p: w.players.map(packPlayer), e: events, i: w.pickups.map((p) => p.wait && +p.wait.toFixed(1) + 0.1),
-        r: w.rockets.map((r) => [r.id, r.owner, r.pos, r.vel]), g: w.grenades.map((g) => [g.id, g.owner, g.pos, g.vel, g.up, g.fuse]),
+        r: w.rockets.map((r) => [r.id, r.owner, r.pos, r.vel, r.ball, r.warps]), g: w.grenades.map((g) => [g.id, g.owner, g.pos, g.vel, g.up, g.fuse, g.warps]),
       }));
       return out;
     },
@@ -109,8 +109,8 @@ export function createGuest(send) {
       const before = w.players[ME].s;
       w.players.forEach((p, i) => Object.assign(p, people[i]));
       m.i.forEach((wait, i) => (w.pickups[i].wait = wait));
-      w.rockets = m.r.map(([id, owner, pos, vel]) => ({ id, owner, pos, vel }));
-      w.grenades = m.g.map(([id, owner, pos, vel, up, fuse]) => ({ id, owner, pos, vel, up, fuse }));
+      w.rockets = m.r.map(([id, owner, pos, vel, ball, warps]) => ({ id, owner, pos, vel, ball: ball ?? undefined, warps: warps ?? 0 }));
+      w.grenades = m.g.map(([id, owner, pos, vel, up, fuse, warps]) => ({ id, owner, pos, vel, up, fuse, warps: warps ?? 0 }));
       for (const c of pending) stepGame(w, [null, c], TICK, tune);
       place();
 
@@ -128,8 +128,8 @@ export function createGuest(send) {
       for (const [id, e] of m.e) {
         if (id <= seenEvent) continue;
         seenEvent = id;
-        if (e.who === ME && ['shot', 'jump', 'pad', 'portal', 'land'].includes(e.type)) continue; // already shown
-        if (e.type === 'bounce' && e.owner === ME) continue;
+        if (e.who === ME && ['shot', 'jump', 'pad', 'boost', 'portal', 'land'].includes(e.type)) continue; // already shown
+        if ((e.type === 'bounce' || e.type === 'warp') && e.owner === ME) continue;
         if (e.type === 'explode') { if (exploded.has(e.id)) continue; exploded.add(e.id); }
         out.push(e);
       }
@@ -145,7 +145,7 @@ export function createGuest(send) {
       sentAt.set(c.n, now);
       return stepGame(w, [null, c], TICK, tune).filter((e) => {
         if (e.type === 'explode') { if (exploded.has(e.id)) return false; exploded.add(e.id); }
-        return e.type !== 'bounce' || e.owner === ME;
+        return (e.type !== 'bounce' && e.type !== 'warp') || e.owner === ME;
       });
     },
     /** Send new commands, once a frame. */

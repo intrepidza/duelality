@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Duality</title>
-<meta name="claude:search" content="Duality, a first-person 3D arena shooter (FPS, deathmatch) in the style of Quake 3 with shifting gravity. Fight a bot, or a friend by invite link, with a machine gun, rocket launcher, grenade launcher and sniper rifle, run up curved walls onto the roof, use jump pads to flip between floor and roof, and take blue portals between the far ends. Red floor, blue roof, cream walls. Includes bot skill and movement sliders.">
+<meta name="claude:search" content="Duality, a first-person 3D arena shooter (FPS, deathmatch) in the style of Quake 3 with shifting gravity. Fight a bot, or a friend by invite link, with a machine gun, rocket launcher, grenade launcher, sniper rifle, shotgun and plasma gun, run up curved walls onto the roof, use jump pads to flip between floor and roof, and take blue portals between the far ends. Red floor, blue roof, cream walls. Includes bot skill and movement sliders.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Saira+Condensed:wght@500;600;800&display=swap">
 <style>
@@ -37,7 +37,7 @@ select{font:inherit;font-weight:800;color:inherit;background:#fff;border:2px sol
 small{font-size:15px}
 #place{right:20px;bottom:20px;display:flex;gap:14px;align-items:center}
 #place svg{width:70px;height:46px}
-#place .wide{min-width:5em}
+#place .wide{min-width:5em}#place .wide:first-of-type{min-width:7.4em;white-space:nowrap}
 #vitals{left:20px;bottom:20px;width:190px}
 #vitals b{font-size:44px}
 #track{height:8px;background:#ffffff38;border-radius:4px;margin-top:6px;overflow:hidden}
@@ -50,7 +50,14 @@ small{font-size:15px}
 .gun.none{opacity:.5}
 .gun kbd{font:800 15px/1 inherit;font-family:inherit}
 .gun b{grid-column:1/-1;font-size:26px;line-height:1;font-weight:800;font-variant-numeric:tabular-nums}
-#score{top:16px;left:50%;transform:translateX(-50%);display:flex;gap:22px;text-align:center}
+#compass{position:absolute;top:10px;left:50%;width:310px;height:58px;transform:translateX(-50%);background:#2a1511d9;border-radius:8px;text-align:center}
+#tape{position:absolute;inset:0;overflow:hidden}
+#tape i{position:absolute;left:50%;top:0;height:27px;font:600 14px/1 inherit;font-family:inherit;font-style:normal;padding-top:11px;color:#e8d9c4}
+#tape i::before{content:"";position:absolute;left:50%;top:0;width:2px;height:6px;margin-left:-1px;background:#e8d9c4}
+#tape i.main{font-size:20px;font-weight:800;color:#fff}#tape i.main::before{height:9px;background:#fff}#tape i:first-child{color:#ff8a66}
+#compass::after{content:"";position:absolute;left:50%;top:0;width:2px;height:10px;margin-left:-1px;background:var(--pad)}
+#heading{position:absolute;left:0;right:0;bottom:4px;font-size:18px;line-height:1.1;color:var(--pad);font-variant-numeric:tabular-nums}
+#score{top:76px;left:50%;transform:translateX(-50%);display:flex;gap:22px;text-align:center}
 #score[hidden]{display:none}
 #ping{align-self:center}#ping:empty{display:none}
 #friends{display:grid;gap:10px}#friends[hidden],#friends [hidden]{display:none}
@@ -67,6 +74,9 @@ small{font-size:15px}
 #cross i:nth-child(1){left:-1px;top:-12px;width:2px;height:7px}#cross i:nth-child(2){left:-1px;top:5px;width:2px;height:7px}
 #cross i:nth-child(3){top:-1px;left:-12px;height:2px;width:7px}#cross i:nth-child(4){top:-1px;left:5px;height:2px;width:7px}
 #mark{position:absolute;left:-23px;top:-23px;width:46px;height:46px;opacity:0}
+#balls{position:absolute;left:50%;top:calc(50% + 34px);transform:translateX(-50%);display:flex;gap:5px;align-items:center;visibility:hidden}
+#balls i{width:8px;height:8px;border-radius:50%;background:#ff4fb8;box-shadow:0 0 0 1.5px #2a1511}#balls i:nth-child(2){width:11px;height:11px}#balls i:nth-child(3){width:14px;height:14px}#balls i:nth-child(4){width:18px;height:18px}
+#balls i.used{background:#2a151180}#balls.wait i:not(.used){background:#fff}
 #red{position:absolute;inset:0;opacity:0;background:radial-gradient(ellipse at center,transparent 45%,#c0140cd0)}
 #warp{position:absolute;inset:0;opacity:0;background:radial-gradient(ellipse,#cfeaff40 0,#4aa8ffb0 60%,#123a8ae0)}
 #scope{position:absolute;inset:0;opacity:0;background:radial-gradient(circle at center,transparent 0 38vmin,#140a08 38.3vmin)}
@@ -79,9 +89,9 @@ small{font-size:15px}
 #pause{right:12px;top:12px;font-size:16px;min-height:44px}
 .touch #place{display:none}
 .touch #vitals{left:12px;bottom:auto;top:12px;width:110px;padding:8px 12px}.touch #vitals b{font-size:30px}
-.touch #guns{bottom:12px}.touch .gun{width:auto;padding:8px 12px;min-height:52px}.touch .gun span,.touch .gun kbd{display:none}
-@media(max-width:1180px){.gun{width:86px}.gun span{display:none}#vitals{width:130px}#place svg{display:none}#place{padding:10px 12px}}
-@media(max-width:640px){body:not(.touch) #place{display:none}}
+.touch #guns{bottom:12px}.touch .gun{width:auto;min-width:48px;padding:8px;min-height:52px}.touch .gun span,.touch .gun kbd{display:none}
+@media(max-width:1500px){.gun{width:86px}.gun span{display:none}#vitals{width:130px}#place svg{display:none}#place{padding:10px 12px}}
+@media(max-width:640px){#compass{top:84px}#score{top:150px}body:not(.touch) #place{display:none}}
 </style>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js"}}</script>
 </head>
@@ -90,7 +100,9 @@ small{font-size:15px}
 <div id="hud">
   <div id="red"></div><div id="warp"></div><div id="scope"></div>
   <div id="cross"><i></i><i></i><i></i><i></i><svg id="mark" viewBox="0 0 34 34" stroke="#ffd23c" stroke-width="3"><path d="M4 4l8 8M30 4l-8 8M4 30l8-8M30 30l-8-8"/></svg></div>
+  <div id="balls"><i></i><i></i><i></i><i></i></div>
   <div id="news" role="status"></div>
+  <div id="compass" aria-label="Compass"><div id="tape"></div><b id="heading"></b></div>
   <div class="panel" id="score"><div><small>You</small><b id="mine">0</b></div><div class="bot"><small id="themLabel">Bot</small><b id="theirs">0</b></div><small id="ping"></small></div>
   <div class="panel" id="vitals"><small>Health</small><b id="health">100</b><div id="track"><div id="bar"></div></div></div>
   <div id="guns"></div>
@@ -104,7 +116,7 @@ small{font-size:15px}
 <div id="pads"><button id="fire">Fire</button><button id="jump">Jump</button><button id="pause">Pause</button></div>
 <main id="menu">
   <h1>Duality</h1>
-  <p>Hunt the bot, or a friend, across floor, walls and roof. You run 20% faster on walls, yellow pads throw you to the opposite side, and the blue portals link the two far ends. Guns and health lie on the red floor and blue roof.</p>
+  <p>Hunt the bot, or a friend, across floor, walls and roof. You run 20% faster on walls, yellow pads throw you to the opposite side, green pads throw you forward, and the blue portals link the two far ends, for you and your shots. Guns and health lie on the red floor and blue roof.</p>
   <button id="start" disabled>Building arena…</button>
   <section id="friends">
     <button id="invite">Play a friend</button>
@@ -116,7 +128,7 @@ small{font-size:15px}
   <dl>
     <dt>W A S D</dt><dd>Move</dd><dt>Space</dt><dd>Jump. Press again just as you land to keep your speed</dd>
     <dt>Left click</dt><dd>Fire (or F)</dd><dt>Right click</dt><dd>Sniper zoom (or Z)</dd>
-    <dt>1 2 3 4, wheel</dt><dd>Change weapon</dd><dt>V</dt><dd>First or third person</dd><dt>Esc or P</dt><dd>Pause</dd>
+    <dt>1 to 6, wheel</dt><dd>Change weapon</dd><dt>V</dt><dd>First or third person</dd><dt>Esc or P</dt><dd>Pause</dd>
   </dl>
   <div id="tuning"></div>
   <label class="check rule"><input type="checkbox" id="anywhere">Allow normal jumps on walls and roof</label>
