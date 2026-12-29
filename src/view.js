@@ -206,8 +206,8 @@ export function createView(canvas, w0) {
     f.shadow.quaternion.setFromUnitVectors(V([0, 0, 1]), V(n));
   }
 
-  /** poses[i] is player i blended between ticks. Returns where the crosshair belongs, in pixels from centre. */
-  function render(w, poses, time, dt, { me = 0, alpha = 1, third = false, fov = 75, zoom = false } = {}) {
+  /** poses[i] is player i blended between ticks. behind: metres from the eye to the third-person camera. Returns where the crosshair belongs, in pixels from centre. */
+  function render(w, poses, time, dt, { me = 0, alpha = 1, third = false, fov = 75, zoom = false, behind = 4.5 } = {}) {
     const cw = canvas.clientWidth, ch = canvas.clientHeight, size = renderer.getSize(new THREE.Vector2());
     if (size.x !== cw || size.y !== ch) renderer.setSize(cw, ch, false);
     zoomed += ((zoom ? 0.28 : 1) - zoomed) * Math.min(1, dt * 18);
@@ -222,7 +222,7 @@ export function createView(canvas, w0) {
     const outside = third || mine.dead > 0;
     if (outside) {
       const back = norm(add(add(mul(dir, -1), top, 0.22), right, 0.12));
-      for (let d = 0; d < 3.2 * mine.s.size && field(add(cam, back, 0.15)) > 0.3; d += 0.15) cam = add(cam, back, 0.15);
+      for (let d = 0; d < behind && field(add(cam, back, 0.15)) > 0.3; d += 0.15) cam = add(cam, back, 0.15);
     }
     camera.position.set(...cam);
     aim(camera, right, top, mul(dir, -1));

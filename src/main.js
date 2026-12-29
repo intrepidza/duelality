@@ -17,10 +17,10 @@ const SLIDERS = [
   ['speed', 'Run speed', 5, 20, 0.5, ' m/s'], ['wallBoost', 'Wall-run boost', 0, 1, 0.05, '%', (v) => Math.round(v * 100)],
   ['jump', 'Jump strength', 4, 14, 0.2, ' m/s'], ['gravity', 'Gravity', 10, 50, 1, ' m/s²'],
   ['hopEarly', 'Hop timing window', 0.03, 0.3, 0.01, ' ms', (v) => Math.round(v * 1000)],
-  ['padSpeed', 'Pad speed', 12, 60, 1, ' m/s'], ['sens', 'Look sensitivity', 0.2, 4, 0.1, ''], ['fov', 'Field of view', 60, 100, 1, '°'],
+  ['padSpeed', 'Pad speed', 12, 60, 1, ' m/s'], ['sens', 'Look sensitivity', 0.2, 4, 0.1, ''], ['fov', 'Field of view', 60, 100, 1, '°'], ['behind', 'Third-person distance', 1.5, 10, 0.5, ' m'],
   ['size', 'Character size', 1, 2, 0.1, '×'],
 ];
-const BASE = { ...DEFAULTS, sens: 1, fov: 75, bot: 'normal' };
+const BASE = { ...DEFAULTS, sens: 1, fov: 75, behind: 4.5, bot: 'normal' };
 const tune = { ...BASE };
 try { Object.assign(tune, JSON.parse(localStorage.getItem('duality-tuning') || '{}')); } catch {}
 
@@ -355,7 +355,7 @@ function draw(dt) {
   }
   const mine = poses[ME];
   sound.rockets(running() ? w.rockets.filter((r) => !r.ball) : [], mine);
-  hud(dt, view.render(w, poses, time, running() ? dt : 0, { me: ME, alpha, third, fov: tune.fov, zoom: zooming() }));
+  hud(dt, view.render(w, poses, time, running() ? dt : 0, { me: ME, alpha, third, behind: tune.behind, fov: tune.fov, zoom: zooming() }));
 }
 let last = performance.now();
 function frame(now) {
