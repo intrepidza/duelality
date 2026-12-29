@@ -1,4 +1,4 @@
-// The five characters: TV-gladiator sports armour made of metal, built in code. Each is about 1.85 tall and faces
+// The five characters: TV-gladiator sports armour in matte metal, built in code. Each is about 1.85 tall and faces
 // -z with its feet at y = 0. Their names are CHARACTERS in game.js.
 import * as THREE from 'three';
 import { merge } from './mesh.js';
@@ -225,7 +225,7 @@ const build = {
     return B;
   },
 
-  // The joust: rolled bolster padding turned to steel, ear-domed headgear, and the stick slung on the back.
+  // The joust: rolled bolster padding turned to steel, ear-domed headgear.
   pugil() {
     const B = body({ chest: 1.06, arm: 1.08, leg: 1.05, wear: { torso: 'suit', upper: 'skin', lower: 'suit' } }), { on, put } = B;
     const roll = (b, P, mat, a, y0, y1, n, sw = 0.012, o = 0.006) => { const h = (y1 - y0) / n; for (let i = 0; i < n; i++) on(b, P, mat, { a, y: [y0 + i * h + 0.0015, y0 + (i + 1) * h - 0.0015], o, th: 0.008, swell: sw, ny: 5, na: 14, edge: 0.004 }); };
@@ -260,15 +260,6 @@ const build = {
       put('head', 'dark', pipe([V(s * 0.105, -0.05, 0), V(s * 0.082, -0.1, -0.04), V(s * 0.04, -0.128, -0.076)], 0.009));
     }
     on('head', 'head', 'steel', { a: [0, 1.0], y: [-0.121, -0.096], o: 0.003, th: 0.012, na: 8, ny: 4 });
-    // pugil stick across the back
-    const tilt = [0, 0, 0.72], c = [0, 0.3, 0.205], along = (d) => [-Math.sin(0.72) * d, c[1] + Math.cos(0.72) * d, c[2]];
-    put('spine', 'dark', rod(0.017, 0.7), c, tilt);
-    for (const d of [-1, 1]) {
-      const cap = surf([[-0.155, 0.02, 0.02], [-0.145, 0.05, 0.05], [-0.11, 0.066, 0.066], [0.11, 0.066, 0.066], [0.145, 0.05, 0.05], [0.155, 0.02, 0.02]]);
-      put('spine', d > 0 ? 'paint' : 'steel', solid(cap, 20, 14), along(d * 0.36), tilt);
-      for (const y of [-0.075, 0, 0.075]) put('spine', d > 0 ? 'steel' : 'paint', new THREE.TorusGeometry(0.067, 0.009, 7, 22).rotateX(PI / 2).translate(0, y, 0), along(d * 0.36), tilt);
-    }
-    put('spine', 'dark', block(0.09, 0.09, 0.07), [0, 0.3, 0.165]);
     return B;
   },
 
@@ -400,10 +391,11 @@ const build = {
 const LOOK = { gridiron: ['#a8adb5', '#a56a47'], pugil: ['#b9bec6', '#6b4128'], cannonball: ['#80858d', '#a56a47'], slipstream: ['#c3c8cf', '#d39a76'], centurion: ['#b4b6b8', '#8a5636'] }; // steel, skin
 const models = {}; // each character's geometry is built once and shared
 
-/** One character, ready to pose. colours: { paint, suit, glow }. envMap is what the metal reflects. */
+/** One character, ready to pose. colours: { paint, suit, glow }. envMap is the light around them. */
 export function gladiator(key, colours, envMap) {
-  const [steel, skin] = LOOK[key], std = (color, metalness, roughness) => new THREE.MeshStandardMaterial({ color, metalness, roughness, envMap, side: THREE.DoubleSide });
-  const mats = { steel: std(steel, 1, 0.27), paint: std(colours.paint, 0.82, 0.3), gold: std('#e0a63a', 1, 0.28), dark: std('#26272c', 0.2, 0.6), suit: std(colours.suit, 0, 0.62), skin: std(skin, 0, 0.55), glow: new THREE.MeshBasicMaterial({ color: colours.glow, side: THREE.DoubleSide }) };
+  // Matte all over. The surroundings only shade the armour softly, so its shape still shows.
+  const [steel, skin] = LOOK[key], matte = (color) => new THREE.MeshStandardMaterial({ color, metalness: 0, roughness: 1, envMap, envMapIntensity: 0.35, side: THREE.DoubleSide });
+  const mats = { steel: matte(new THREE.Color(steel).multiplyScalar(0.5)), paint: matte(colours.paint), gold: matte('#c08a2e'), dark: matte('#26272c'), suit: matte(colours.suit), skin: matte(skin), glow: new THREE.MeshBasicMaterial({ color: colours.glow, side: THREE.DoubleSide }) };
   const root = (models[key] ??= build[key]().finish()).clone(), bones = {};
   root.traverse((o) => { if (o.isMesh) o.material = mats[o.name]; else if (o.name) bones[o.name] = o; });
   const hands = new THREE.Group();
