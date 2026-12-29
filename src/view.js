@@ -183,6 +183,15 @@ export function createView(canvas, w0) {
   const JET = 0.34;
   const aim = (obj, right, up, back) => obj.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(V(right), V(up), V(back)));
 
+  const LOWER = 0.11, RAISE = 0.17; // seconds; together about as long as a swap stops you firing
+  /** Swap the gun a character holds: the old one goes down, then the new one comes up. */
+  function swapGun(f, weapon, time, dt) {
+    if (!(Math.abs(time - f.drawn) < 0.3)) { f.holds = weapon; f.dip = 0; } // just come into view
+    f.drawn = time;
+    if (f.holds === weapon) f.dip = Math.max(0, f.dip - dt / RAISE);
+    else if ((f.dip += dt / LOWER) >= 1) { f.dip = 1; f.holds = weapon; }
+    for (const k of WEAPON_KEYS) f.guns[k].visible = k === f.holds;
+  }
   function drawFighter(f, p, pose, time, dt) {
     f.group.visible = f.shadow.visible = true;
     const { up, fwd } = pose, size = p.s.size, foot = add(pose.eye, up, -EYE * size);
@@ -190,10 +199,10 @@ export function createView(canvas, w0) {
     f.group.scale.setScalar(size);
     f.shadow.scale.setScalar(size);
     aim(f.group, cross(fwd, up), up, mul(fwd, -1));
-    for (const k of WEAPON_KEYS) f.guns[k].visible = k === p.weapon;
-    turnGun(f.guns[p.weapon], p.id);
+    swapGun(f, p.weapon, time, dt);
+    turnGun(f.guns[f.holds], p.id);
     const along = flat(p.s.vel, up), speed = len(along), way = speed > 0.01 ? [dot(along, cross(fwd, up)) / speed, -dot(along, fwd) / speed] : [0, -1];
-    poseGladiator(f.body, time, dt / Math.sqrt(size), { speed, way, grounded: p.s.mode === 'ground', pitch: pose.pitch, weapon: p.weapon });
+    poseGladiator(f.body, time, dt / Math.sqrt(size), { speed, way, grounded: p.s.mode === 'ground', pitch: pose.pitch, weapon: f.holds, dip: f.dip });
     const left = p.s.mode === 'ground' ? 0 : burning[p.id] ?? 0;
     if (left > 0) {
       f.group.updateMatrixWorld(true);

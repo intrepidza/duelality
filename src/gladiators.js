@@ -457,8 +457,9 @@ const TURN = -0.95, SIDE = { gridiron: 0.38, pugil: 0.35, cannonball: 0.42, slip
 const UP = V(0, 1, 0), square = (v) => v.applyAxisAngle(UP, -TURN); // from the way they face to their turned body
 const REACH = { machine: 0.27, rocket: 0.24, sniper: 0.25, grenade: 0.22, shotgun: 0.3, plasma: 0.22, gate: 0.24 }; // how far along each gun the left hand holds
 
-/** speed in m/s; way: [right, back] direction of travel seen from the character; pitch: aim, up is positive. */
-export function pose(g, time, dt, { speed = 0, way = [0, -1], grounded = true, pitch = 0, weapon = 'machine' }) {
+/** speed in m/s; way: [right, back] direction of travel seen from the character; pitch: aim, up is positive; dip: 0 is aiming, 1 is the gun
+ *  down by the hip, halfway through a weapon swap. */
+export function pose(g, time, dt, { speed = 0, way = [0, -1], grounded = true, pitch = 0, weapon = 'machine', dip = 0 }) {
   const { bones: b, hands } = g, wide = STANCE[g.key], ease = 1 - Math.exp(-dt * 12);
   g.run += ((grounded ? Math.min(speed / 7, 1) : 0) - g.run) * ease;
   g.air += (+!grounded - g.air) * ease;
@@ -469,14 +470,16 @@ export function pose(g, time, dt, { speed = 0, way = [0, -1], grounded = true, p
   b.spine.rotation.set(lean, TURN, 0);
   b.head.rotation.set(clamp(pitch * 0.6, -0.7, 0.6) - lean, -TURN, 0, 'YXZ');
   // The gun swings about the shoulders, and both hands follow it.
-  E.set(pitch - lean, 0, 0);
+  const down = dip * dip * (3 - 2 * dip);
+  E.set(pitch - lean - down * (1.25 + pitch * 0.8), 0, 0);
   hands.quaternion.setFromEuler(E).premultiply(Q.setFromAxisAngle(UP, -TURN));
-  hands.position.set(SIDE[g.key], -0.16 + run * 0.012 * Math.sin(g.stride * 2) + breath * 0.002, -0.27).applyQuaternion(hands.quaternion).add(V(0, 0.42, 0));
+  hands.position.set(SIDE[g.key], -0.16 + run * 0.012 * Math.sin(g.stride * 2) + breath * 0.002, -0.27).applyQuaternion(hands.quaternion).add(V(0, 0.42 - down * 0.06, 0));
   const grip = (x, y, z) => V(x, y, z).applyQuaternion(hands.quaternion).add(hands.position);
   limb(b.upperR, b.lowerR, UPPER, FORE + 0.05, grip(0.012, -0.055, 0.05), square(V(0.5, -1, 0.35)), 1);
   // The left hand holds as far along the gun as the arm can stretch.
   let along = REACH[weapon], left = grip(-0.035, -0.045, -along);
   while (along > 0.1 && left.distanceTo(b.upperL.position) > UPPER + FORE + 0.045) left = grip(-0.035, -0.045, -(along -= 0.015));
+  left.lerp(square(V(-0.02, 0.06, -0.24)), down); // it lets go to pass the next gun up from the belt
   limb(b.upperL, b.lowerL, UPPER, FORE + 0.05, left, square(V(-0.6, -1, -0.2)), 1);
   const ground = -b.spine.position.y;
   for (const [n, s] of [['L', -1], ['R', 1]]) {
