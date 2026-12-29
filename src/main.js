@@ -76,9 +76,9 @@ setBright(savedBright);
 $('bright').addEventListener('input', (e) => { setBright(e.target.value); try { localStorage.setItem('duality-lighting', e.target.value); } catch {} });
 
 // Music volume, 0 to 1, and track. Yours alone, like the look.
-let loud = 0.6;
+let loud = 1;
 try { const v = parseFloat(localStorage.getItem('duality-music')); if (v >= 0 && v <= 1) loud = v; } catch {}
-let track = 'arena';
+let track = 'metal';
 try { const k = localStorage.getItem('duality-track'); if (Object.hasOwn(TRACKS, k)) track = k; } catch {}
 const music = createMusic(loud, track);
 $('track-pick').innerHTML = Object.entries(TRACKS).map(([k, t]) => `<option value="${k}">${t.name}</option>`).join('');
