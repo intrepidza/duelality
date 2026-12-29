@@ -775,7 +775,7 @@ function draw(dt) {
   }
   const mine = poses[ME];
   sound.rockets(running() ? w.rockets.filter(roars) : [], mine);
-  hud(dt, view.render(w, poses, time, running() ? dt : 0, { me: ME, alpha, third, behind: tune.behind, fov: tune.fov, zoom: zooming() }));
+  hud(dt, view.render(w, poses, time, running() ? dt : 0, { me: ME, alpha, third, behind: tune.behind, fov: tune.fov, zoom: zooming(), split: rules().split }));
   footsteps(poses);
 }
 let last = performance.now();

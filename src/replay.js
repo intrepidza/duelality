@@ -154,6 +154,8 @@ export function openReplay(text) {
   const taken = new Map(events.filter(([, e]) => e.type === 'pickup' && e.drop).map(([t, e]) => [e.drop, t]));
   const drops = events.filter(([, e]) => e.type === 'drop').map(([from, { id, kind, pos, left }]) => ({ id, kind, pos, from, gone: from + left / TICK, to: Math.min(taken.get(id) ?? Infinity, from + left / TICK) }));
 
+  const splits = new Map(events.filter(([, e]) => e.type === 'split').map(([t, e]) => [e.id + ':' + e.owner, t]));
+
   const three = (c, at, i, k) => [c[at][i] / k, c[at + 1][i] / k, c[at + 2][i] / k];
   const unit = (v, other) => (len(v) > 0.1 ? norm(v) : other);
   function body(c, i) {
@@ -197,7 +199,7 @@ export function openReplay(text) {
       let at = add(pos, vel, late);
       if (i < s.to && s.cols[7][k + 1] === warps) at = lerp(pos, three(s.cols, 0, k + 1, 100), part);
       const shot = { id: s.id, owner: s.owner, pos: at, vel: len(vel) > 0.01 ? vel : [0, 0.01, 0], warps, flown: s.cols[6][k] / 100 };
-      if (s.kind === 'grenade') w.grenades.push({ ...shot, fuse: 1 }); else w.rockets.push({ ...shot, ball: s.ball });
+      if (s.kind === 'grenade') w.grenades.push({ ...shot, fuse: 1 }); else w.rockets.push({ ...shot, ball: s.ball, soon: s.kind === 'rocket' ? ((splits.get(s.id + ':' + s.owner) ?? Infinity) - t) * TICK : undefined });
     }
   }
   /** The last entry at or before tick t. */

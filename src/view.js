@@ -97,6 +97,7 @@ function dropMesh({ kind, pos }, gun) {
   return { group: g, model, rim };
 }
 const DROP_RING = new THREE.TorusGeometry(0.5, 0.03, 6, 28).rotateX(Math.PI / 2);
+const BALL = new THREE.SphereGeometry(1, 16, 12), WARN = 0.42; // seconds a rocket flashes red for before it splits, three times
 const FALL = 0.35, BLINK = 5; // seconds a dropped gun falls for, and blinks before it goes
 
 export function createView(canvas, w0) {
@@ -202,6 +203,12 @@ export function createView(canvas, w0) {
     flame.position.z = 0.17;
     g.add(flame);
     g.userData.flame = flame.userData.time;
+    // Lit in flashes just before it splits into missiles: a red glow, brighter in the middle.
+    const alarm = new THREE.Group(), glow = (color, opacity) => new THREE.Mesh(BALL, new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false })).translateZ(-0.1);
+    alarm.add(glow('#ff1a10', 0.45), glow('#ff3020', 0.95));
+    alarm.children.forEach((m, i) => m.scale.setScalar([0.42, 0.24][i]));
+    alarm.visible = false;
+    g.add(alarm); g.userData.alarm = alarm;
     return g;
   }
 
@@ -288,7 +295,7 @@ export function createView(canvas, w0) {
   }
 
   /** poses[i] is player i blended between ticks. behind: metres from the eye to the third-person camera. Returns where the crosshair belongs, in pixels from centre. */
-  function render(w, poses, time, dt, { me = 0, alpha = 1, third = false, fov = 90, zoom = false, behind = 3, aside = false } = {}) {
+  function render(w, poses, time, dt, { me = 0, alpha = 1, third = false, fov = 90, zoom = false, behind = 3, aside = false, split = Infinity } = {}) {
     const cw = canvas.clientWidth, ch = canvas.clientHeight, size = renderer.getSize(new THREE.Vector2());
     if (size.x !== cw || size.y !== ch) renderer.setSize(cw, ch, false);
     zoomed += ((zoom ? ZOOM : 1) - zoomed) * Math.min(1, dt * 18);
@@ -386,6 +393,9 @@ export function createView(canvas, w0) {
       else {
         const small = isMissile(r), tail = add(at, norm(r.vel), small ? -0.35 : -0.7), { from } = m.userData;
         m.userData.flame.value += dt;
+        // A replay knows when its rockets split. In a match it follows from how far they have flown.
+        const soon = r.soon ?? (split - r.flown) / len(r.vel);
+        m.userData.alarm.visible = !small && soon < WARN && Math.floor((soon / WARN) * 6) % 2 === 0;
         // Start where the rocket left the gun, and don't draw a line across the map when a portal carries it.
         if (len(add(tail, from, -1)) < 4) { if (dt && dot(add(tail, from, -1), r.vel) > 0) { fx.trail(from, tail, cam, small ? 0.5 : 1); m.userData.from = tail; } }
         else m.userData.from = tail;

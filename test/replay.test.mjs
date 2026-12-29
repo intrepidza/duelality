@@ -28,9 +28,10 @@ const match = fight(90);
 test('a replay shows everyone where they were, and every event once, in order', () => {
   const film = openReplay(match.text), shown = [];
   const hops = match.happened.filter(([, type]) => ['spawn', 'portal', 'travel'].includes(type)).map(([t]) => t);
-  let worst = 0, worstHop = 0, sum = 0, count = 0; // a sudden push, pad or jump across the map is smoothed over a few ticks
+  let soon = 0, worst = 0, worstHop = 0, sum = 0, count = 0; // a sudden push, pad or jump across the map is smoothed over a few ticks
   for (let t = 0; t < match.truth.length - 1; t++) {
     film.advance(TICK, (e) => shown.push([t + 1, e.type]));
+    for (const r of film.w.rockets) if (r.soon < 0.02) soon++;
     assert.deepEqual(film.w.drops.map((d) => d.id), match.truth[t + 1].at(-1).drops, `drops at ${t}`);
     film.w.players.forEach((p, i) => {
       const was = match.truth[t + 1][i];
@@ -48,6 +49,7 @@ test('a replay shows everyone where they were, and every event once, in order', 
   assert.ok(match.happened.some(([, type]) => type === 'kill') && match.happened.some(([, type]) => type === 'explode'));
   assert.ok(match.happened.some(([, type]) => type === 'drop'));
   assert.ok(match.happened.some(([, type]) => type === 'split'));
+  assert.ok(soon > 0, 'a rocket about to split says so');
   assert.ok(film.over);
   film.w.players.forEach((p, i) => assert.equal(p.frags, match.w.players[i].frags));
 });
