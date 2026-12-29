@@ -364,7 +364,7 @@ function hud(dt, cross) {
   $('vitals').classList.toggle('low', p.health <= 25);
   for (const k of WEAPON_KEYS) {
     const el = $('g-' + k);
-    el.className = `gun${p.owned[k] ? '' : ' none'}${p.weapon === k ? ' on' : ''}`;
+    el.className = `gun${p.owned[k] ? '' : ' none'}${p.owned[k] && !p.ammo[k] ? ' empty' : ''}${p.weapon === k ? ' on' : ''}`;
     el.lastChild.textContent = p.owned[k] ? (WEAPONS[k].endless ? '∞' : p.ammo[k]) : '–';
   }
   $('score').hidden = w.players.length < 2;
