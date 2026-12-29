@@ -6,7 +6,7 @@ import { add, cross, dot, len } from './vec.js';
 const RECORDED = {
   machine: [['machine'], 0.5, 0.06], rocket: [['rocket'], 0.75, 0.04], grenade: [['grenade'], 0.75, 0.05], sniper: [['sniper'], 0.85, 0.03],
   explode: [['explode1', 'explode2'], 1, 0.08], bounce: [['bounce'], 0.45, 0.12], bolt: [['bolt'], 0.3, 0.03], gun: [['gun'], 0.45, 0.04],
-  shotgun: [['shotgun'], 0.95, 0.04], plasma: [['plasma'], 0.6, 0.03], fizz: [['fizz'], 0.7, 0.06], recharge: [['recharge'], 0.35, 0], spawn: [['spawn'], 0.25, 0.02], portal: [['portal'], 0.5, 0.04], warp: [['warp'], 0.45, 0.08],
+  shotgun: [['shotgun'], 0.95, 0.04], plasma: [['plasma'], 0.6, 0.03], fizz: [['fizz'], 0.7, 0.06], recharge: [['recharge'], 0.35, 0], spawn: [['spawn'], 0.25, 0.02], portal: [['portal'], 0.6, 0.01], warp: [['warp'], 0.45, 0.08],
   hit: [['hit'], 0.85, 0.05], head: [['head'], 1, 0.02],
 };
 const FILES = [...new Set(Object.values(RECORDED).flatMap(([f]) => f)), 'motor'];
@@ -76,8 +76,7 @@ export function createSound() {
   };
   // Synth layers on top of recordings: bass under the sniper's crack, a clear ring on each hit.
   const LAYER = {
-    // The portal recordings are mostly bass, so a light shimmer keeps them clear on small speakers.
-    portal: (v) => { tone('sine', 420, 1250, 0.4, 0.05, v); hiss(600, 5000, 0.45, 0.06, v); },
+    // The recording for shots through a portal is mostly bass, so a light blip keeps it clear on small speakers.
     warp: (v) => tone('sine', 900, 380, 0.14, 0.07, v),
     sniper: (v) => tone('sine', 130, 32, 0.35, 0.5, v),
     hit: (v) => tone('triangle', 1250, 1180, 0.1, 0.22, v),
