@@ -12,7 +12,8 @@ export const WEAPONS = {
   rocket: { name: 'Rocket launcher', damage: 100, refire: 0.8, speed: 28, splash: 3.75, start: 0, pickup: 10, max: 30 },
   sniper: { name: 'Sniper rifle', damage: 70, head: 2, refire: 1.4, spread: 0, start: 0, pickup: 8, max: 20 },
   grenade: { name: 'Grenade launcher', damage: 100, refire: 0.8, speed: 21, lob: 3, fuse: 2.5, splash: 4.5, start: 0, pickup: 8, max: 20 },
-  shotgun: { name: 'Shotgun', damage: 8, pellets: 10, refire: 0.9, spread: 0.075, start: 0, pickup: 10, max: 30 },
+  // Two barrels, `refire` seconds apart. The reload starts with the first shot, and fills both even if only one was fired.
+  shotgun: { name: 'Shotgun', damage: 8, pellets: 10, refire: 0.18, barrels: 2, reload: 0.9, spread: 0.075, start: 0, pickup: 10, max: 30 },
   // Four balls, each bigger than the last, then `recharge` seconds before the first again. damage and splash are the
   // biggest ball's. In flight each grows without limit, by its starting size again every `growth` metres and ever
   // faster, or it would look the same size to whoever fired it. Its damage stays the same.
@@ -52,6 +53,7 @@ export const centre = (p) => add(feet(p.s), p.s.up, CENTRE * p.s.size);
 
 const loadout = () => ({
   health: MAX_HEALTH, weapon: 'machine', cool: 0, dead: 0,
+  barrels: 0, reload: 0, // shotgun barrels fired, and seconds until both are loaded again
   balls: 0, rest: 0, // plasma balls fired since the last recharge, and seconds until they are back
   ammo: Object.fromEntries(WEAPON_KEYS.map((k) => [k, WEAPONS[k].start])),
   owned: Object.fromEntries(WEAPON_KEYS.map((k) => [k, k === 'machine' || k === 'gate'])),
@@ -175,6 +177,7 @@ function fire(w, p, seen) {
   if (!gun.endless) p.ammo[p.weapon]--;
   p.shots++;
   p.cool = gun.refire;
+  if (gun.barrels) { if (!p.barrels) p.reload = gun.reload; p.barrels++; }
   if (gun.speed) {
     const shot = { id: p.shots * 2 + p.id, owner: p.id, pos: add(from, dir, 0.5), vel: mul(dir, gun.speed), face: p.s.fwd };
     if (gun.fuse) w.grenades.push({ ...shot, vel: add(shot.vel, p.s.up, gun.lob), up: p.s.up, fuse: gun.fuse });
@@ -315,9 +318,11 @@ function act(w, p, cmd, dt, tune) {
   p.cool = Math.max(0, p.cool - dt);
   p.rest = Math.max(0, p.rest - dt);
   if (!p.rest) p.balls = 0;
+  p.reload = Math.max(0, p.reload - dt);
+  if (!p.reload) p.barrels = 0;
   if (cmd.weapon) selectWeapon(p, cmd.weapon);
   if (!p.ammo[p.weapon]) selectWeapon(p, ['rocket', 'plasma', 'shotgun', 'sniper', 'grenade', 'machine'].find((k) => p.owned[k] && p.ammo[k]));
-  const charged = p.weapon !== 'plasma' || p.balls < WEAPONS.plasma.balls.length;
+  const charged = p.weapon === 'plasma' ? p.balls < WEAPONS.plasma.balls.length : p.weapon !== 'shotgun' || p.barrels < WEAPONS.shotgun.barrels;
   if (p.weapon === 'gate') { if ((cmd.fire || cmd.alt) && p.cool <= 0) placeGate(w, p, cmd.alt ? 1 : 0); }
   else if (cmd.fire && charged && p.cool <= 0 && p.ammo[p.weapon]) fire(w, p, cmd.seen);
   if (p.dead || guessing(w)) return;

@@ -482,6 +482,8 @@ function hud(dt, cross) {
   const { balls, recharge } = WEAPONS.plasma, spent = p.balls >= balls.length ? Math.ceil((p.rest / recharge) * balls.length) : p.balls;
   balls.forEach((_, i) => $('balls').children[i].classList.toggle('used', p.balls >= balls.length ? i >= balls.length - spent : i < spent));
   $('balls').classList.toggle('wait', p.balls >= balls.length);
+  $('shells').style.visibility = p.weapon === 'shotgun' && !p.dead ? 'visible' : 'hidden';
+  [...$('shells').children].forEach((el, i) => el.classList.toggle('used', i < p.barrels));
   $('gates').style.visibility = p.weapon === 'gate' && !p.dead ? 'visible' : 'hidden';
   p.gates.forEach((g, i) => $('gates').children[i].classList.toggle('set', !!g));
   $('cross').style.transform = `translate(${cross[0]}px, ${cross[1]}px)`;

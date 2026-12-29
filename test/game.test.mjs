@@ -197,6 +197,14 @@ test('shotgun: deadly up close, weak far away, and one hit event per blast', () 
   assert.ok(dealt(3) >= 64, `close ${dealt(3)}`);
   assert.ok(dealt(20) <= 32, `far ${dealt(20)}`);
 });
+test('shotgun: two quick shots, then a reload counted from the first', () => {
+  const w = duel(), [a] = w.players, at = []; give(a, 'shotgun', 9); w.players[1].dead = 99;
+  for (let i = 0; i < 2 / TICK; i++) { stepGame(w, [shoot, idle], TICK); if (w.events.some((e) => e.type === 'shot')) at.push(i * TICK); }
+  assert.equal(at.length, 6, `${at}`); assert.equal(a.ammo.shotgun, 3);
+  assert.ok(at[1] - at[0] < 0.21); assert.ok(Math.abs(at[2] - at[0] - 0.9) < 0.03, `${at}`);
+  // One shot alone: both barrels are back after the reload.
+  run(w, [idle, idle], 1); stepGame(w, [shoot, idle], TICK); assert.equal(a.barrels, 1); run(w, [idle, idle], 0.92); assert.equal(a.barrels, 0);
+});
 test('plasma: four balls that grow, two seconds to recharge, then four more', () => {
   const w = duel(), a = w.players[0], shots = []; let t = 0;
   give(a, 'plasma', 20); a.s.pitch = 0.4;
