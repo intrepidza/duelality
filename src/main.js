@@ -276,7 +276,7 @@ function react(e) {
     if (mine && e.ball === WEAPONS.plasma.balls.length) sound.play('recharge', null, ear);
   } else if (e.type === 'explode' && e.ball) sound.play('fizz', at, ear, 0.4 + e.ball * 0.2, deep);
   else if (e.type === 'bounce') sound.play('bounce', at, ear, Math.min(1, e.speed / 9));
-  else if (e.type === 'warp') { for (const p of [e.from, e.pos]) sound.play('portal', p, ear, 0.5); }
+  else if (e.type === 'warp') { for (const p of [e.from, e.pos]) sound.play('warp', p, ear); }
   else if (e.type === 'pickup') {
     sound.play(e.kind === 'health' ? 'health' : 'gun', at, ear);
     if (mine) say(e.kind === 'health' ? '+25 health' : WEAPONS[e.kind].name, 1.2);
