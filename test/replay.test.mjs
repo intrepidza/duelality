@@ -116,6 +116,6 @@ test('a whole match, from the countdown to the last kill, plays back to the same
 });
 
 test('a replay remembers its map, and older ones play on the original', () => {
-  const r = JSON.parse(match.text); assert.equal(r.map, 'wide');
+  const r = JSON.parse(match.text); assert.equal(r.map, 'tight');
   for (const [map, want] of [['tight', 'tight'], [undefined, 'wide'], ['toString', 'wide']]) assert.equal(openReplay(JSON.stringify({ ...r, map })).w.map, want);
 });

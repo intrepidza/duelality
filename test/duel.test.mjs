@@ -48,7 +48,7 @@ test('the guest sees their own running and jumping at once, and the host agrees 
   net.run(6, undefined, (w) => { t++; const s = w.players[1].s; s.fwd = norm(flat(add(s.fwd, cross(s.up, s.fwd), 0.01), s.up)); return { ...idle, forward: 1, right: Math.sin(t / 60), jump: t % 90 < 5 }; });
   net.jolts.sort((a, b) => b - a);
   assert.ok(net.jolts[0] < 0.05, `largest correction ${net.jolts[0]} m`);
-  net.run(1);
+  net.run(2); // long enough to come down, should the run end on a forward pad
   assert.ok(len(add(net.guest.w.players[1].s.pos, net.host.w.players[1].s.pos, -1)) < 0.05);
 });
 
@@ -130,5 +130,5 @@ test('a rocket that splits does so once on each side, with the same missiles', (
 });
 
 test('a guest moves to the map the host plays', () => {
-  try { const net = online({ setup: () => {} }); net.host.w.map = 'tight'; net.run(0.5); assert.equal(net.guest.w.map, 'tight'); assert.equal(MAP, 'tight'); } finally { setMap('wide'); }
+  try { const net = online({ setup: () => {} }); net.host.w.map = 'wide'; net.run(0.5); assert.equal(net.guest.w.map, 'wide'); assert.equal(MAP, 'wide'); } finally { setMap('tight'); }
 });

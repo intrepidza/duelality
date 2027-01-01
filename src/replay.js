@@ -166,7 +166,7 @@ export function openReplay(text) {
   }
   const head = (b) => add(b.pos, b.up, (b.mode === 'flip' ? EYE - CENTRE : EYE) * size);
   const gateMemory = players.map(() => ({ key: '', gates: [null, null] }));
-  const w = { map: Object.hasOwn(MAPS, r.map) ? r.map : 'wide', time: 0, rockets: [], grenades: [], drops: [], events: [], pickups: PICKUPS.map((p) => ({ ...p, pos: surfacePoint(p), wait: 0 })), players: players.map((p, id) => ({ id, ...p, shots: 0, cool: 0 })) };
+  const w = { map: Object.hasOwn(MAPS, r.map) ? r.map : 'wide' /* the only map there was before replays named theirs */, time: 0, rockets: [], grenades: [], drops: [], events: [], pickups: PICKUPS.map((p) => ({ ...p, pos: surfacePoint(p), wait: 0 })), players: players.map((p, id) => ({ id, ...p, shots: 0, cool: 0 })) };
   /** Set the match to how it stood at tick t, which need not be whole. */
   function pose(t) {
     const i = Math.min(n - 1, Math.floor(t / every)), j = Math.min(n - 1, i + 1), part = j > i ? t / every - i : 0;

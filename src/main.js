@@ -9,7 +9,7 @@ import { buildNav } from './nav.js';
 import { createMatch, stepMatch, goalText, cleanName, MATCH, LIMITS } from './match.js';
 import { createGame, dress, isMissile, CLUSTER, stepGame, WEAPONS, WEAPON_KEYS, CHARACTERS } from './game.js';
 import { look, eye, surfaceOf, TICK, DEFAULTS } from './sim.js';
-import { MAP, MAPS, setMap, normal, NORTH, EAST } from './arena.js';
+import { MAP, MAPS, DEFAULT_MAP, setMap, normal, NORTH, EAST } from './arena.js';
 import { add, mul, dot, cross, len } from './vec.js';
 import { createHost, createGuest } from './duel.js';
 import { openRoom, joinRoom } from './link.js';
@@ -26,7 +26,7 @@ const SLIDERS = [
   ['padSpeed', 'Pad speed', 12, 60, 1, ' m/s'], ['sens', 'Look sensitivity', 0.2, 4, 0.1, ''], ['fov', 'Field of view', 60, 100, 1, '°'], ['behind', 'Third-person distance', 1.5, 10, 0.5, ' m'],
   ['split', 'Rockets split after', 10, 60, 5, ' m'], ['size', 'Character size', 1, 2, 0.1, '×'],
 ];
-const BASE = { ...DEFAULTS, sens: 1, fov: 90, behind: 3, bot: 'normal', map: 'wide', ...MATCH };
+const BASE = { ...DEFAULTS, sens: 1, fov: 90, behind: 3, bot: 'normal', map: DEFAULT_MAP, ...MATCH };
 const GUN_KEYS = { Digit2: 'machine', KeyE: 'rocket', KeyR: 'sniper', KeyQ: 'grenade', KeyX: 'shotgun', KeyC: 'plasma', KeyZ: 'gate' };
 const SAVE = 2; // saves from before this lose their camera distance, which the wheel used to leave wherever it stopped
 const tune = { ...BASE };
@@ -38,7 +38,7 @@ try {
   }
   if (saved.save !== SAVE) delete saved.behind;
   Object.assign(tune, saved);
-  if (!Object.hasOwn(MAPS, tune.map)) tune.map = 'wide';
+  if (!Object.hasOwn(MAPS, tune.map)) tune.map = DEFAULT_MAP;
 } catch {}
 /** Only what differs from the defaults is kept, so new defaults reach everyone. */
 const save = () => { try { localStorage.setItem('duality-tuning', JSON.stringify({ ...Object.fromEntries(Object.entries(tune).filter(([k, v]) => v !== BASE[k])), save: SAVE })); } catch {} };
@@ -287,7 +287,6 @@ const input = createInput(canvas, { jump: $('jump'), fire: $('fire') }, {
   onKey(code) {
     if (code === 'KeyV') third = !third;
     if (GUN_KEYS[code]) pick = GUN_KEYS[code];
-    if (code === 'KeyF') toggleFull();
     if (code === 'F1') readied = true;
     if (code === 'KeyP' || code === 'Escape') pause();
   },
@@ -637,7 +636,7 @@ $('film-close').addEventListener('click', closeFilm);
 $('film').addEventListener('click', (e) => { if (film && e.detail && e.target.tagName === 'BUTTON') $('film-play').focus(); }); // so Space plays and pauses after a click
 addEventListener('keydown', (e) => {
   if (!film || intro || e.ctrlKey || e.metaKey || e.altKey || e.target.tagName === 'SELECT' || (e.code === 'Space' && e.target.tagName === 'BUTTON')) return;
-  const act = { Space: toggleFilm, ArrowLeft: () => seekFilm(film.time - 5), ArrowRight: () => seekFilm(film.time + 5), KeyV: () => (third = !third), KeyC: () => watchPlayer((ME + 1) % w.players.length), KeyF: toggleFull, Escape: closeFilm }[e.code];
+  const act = { Space: toggleFilm, ArrowLeft: () => seekFilm(film.time - 5), ArrowRight: () => seekFilm(film.time + 5), KeyV: () => (third = !third), KeyC: () => watchPlayer((ME + 1) % w.players.length), Escape: closeFilm }[e.code];
   if (!act) return;
   e.preventDefault();
   if (!e.repeat || e.code.startsWith('Arrow')) act();

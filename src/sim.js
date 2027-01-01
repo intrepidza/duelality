@@ -12,7 +12,7 @@ export const CENTRE = 0.9; // body centre above the feet; pad flips turn around 
 
 // Metres and seconds. Quake 3's own values at 32 units to the metre.
 export const DEFAULTS = {
-  speed: 15, accel: 10, airAccel: 1, friction: 6, stopSpeed: 3,
+  speed: 12, accel: 10, airAccel: 1, friction: 6, stopSpeed: 3,
   gravity: 25, jump: 8.4, padSpeed: 30, maxSpeed: 28,
   boostSpeed: 50, boostLift: 18, // forward pads: along the pad's direction, and off the surface. Lands you half way up the end wall
   wallBoost: 0.2, // extra run speed on walls: 0.2 is 20% faster

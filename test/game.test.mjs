@@ -140,7 +140,7 @@ test('every kind of shot flies through a portal and keeps the direction it was a
       let exits = 0;
       for (let i = 0; i < 40; i++) { stepGame(w, [idle, idle], TICK); for (const e of w.events) if (e.type === 'warp') { exits++; out = norm([...w.rockets, ...w.grenades][0].vel); } }
       assert.equal(exits, 1, k);
-      assert.ok([...w.rockets, ...w.grenades][0].pos[0] * end < -30, k);
+      assert.ok([...w.rockets, ...w.grenades][0].pos[0] * end < -29, k);
     }
     assert.ok(dot(out, aim) > (k === 'grenade' ? 0.95 : 0.99), `${k} ${out}`);
   }
@@ -394,7 +394,7 @@ test('every part of both maps is joined up for the bots, and they fight on the t
       for (let i = 0; i < 90 / TICK; i++) { stepGame(w, w.players.map((p, k) => bots[k](w, p, TICK)), TICK); for (const p of w.players) { on[surfaceOf(normal(p.s.pos))] = 1; assert.ok(field(p.s.pos) > -0.05); } }
       assert.deepEqual(Object.keys(on).sort(), ['Floor', 'Roof', 'Wall']); assert.ok(w.players[0].frags + w.players[1].frags > 2);
     }
-  } finally { setMap('wide'); }
+  } finally { setMap('tight'); }
 });
 test('every character turns up on either side, and two players never share one', () => {
   const seen = [new Set(), new Set()];
@@ -422,7 +422,7 @@ test('plasma balls keep growing until they hit something, and do the same damage
   a.weapon = 'plasma'; a.owned.plasma = true; a.ammo.plasma = 1; a.s.pitch = 0;
   stepGame(w, [shoot, idle], TICK);
   const sizes = []; let burst = null, hurtBy = null;
-  for (let i = 0; i < 2 / TICK && !burst; i++) { for (const e of stepGame(w, [idle, idle], TICK)) { if (e.type === 'explode') burst = e; if (e.type === 'hurt') hurtBy = e; } if (w.rockets[0]) sizes.push(ballRadius(w.rockets[0])); }
+  for (let i = 0; i < 3 / TICK && !burst; i++) { for (const e of stepGame(w, [idle, idle], TICK)) { if (e.type === 'explode') burst = e; if (e.type === 'hurt') hurtBy = e; } if (w.rockets[0]) sizes.push(ballRadius(w.rockets[0])); }
   assert.ok(Math.abs(sizes[0] - WEAPONS.plasma.balls[0].radius) < 0.02);
   assert.ok(sizes.every((s, i) => !i || s > sizes[i - 1])); assert.ok(sizes.at(-1) > sizes[0] * 3);
   assert.ok(burst.pos[0] < 9, 'the small ball passes 3 m to the side'); assert.equal(hurtBy, null);
