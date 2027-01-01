@@ -28,7 +28,7 @@ const SLIDERS = [
 ];
 const BASE = { ...DEFAULTS, sens: 1, fov: 90, behind: 3, bot: 'normal', map: DEFAULT_MAP, ...MATCH };
 const GUN_KEYS = { Digit2: 'machine', KeyE: 'rocket', KeyR: 'sniper', KeyQ: 'grenade', KeyX: 'shotgun', KeyC: 'plasma', KeyZ: 'gate' };
-const SAVE = 2; // saves from before this lose their camera distance, which the wheel used to leave wherever it stopped
+const SAVE = 3; // saves from before 2 lose their camera distance, which the wheel used to leave wherever it stopped, and from before 3 their map, now hidden
 const tune = { ...BASE };
 try {
   const saved = JSON.parse(localStorage.getItem('duality-tuning') || '{}');
@@ -36,7 +36,8 @@ try {
     if (saved.speed === 10) delete saved.speed;
     if (saved.fov === 75) delete saved.fov;
   }
-  if (saved.save !== SAVE) delete saved.behind;
+  if (!(saved.save >= 2)) delete saved.behind;
+  if (!(saved.save >= 3)) delete saved.map;
   Object.assign(tune, saved);
   if (!Object.hasOwn(MAPS, tune.map)) tune.map = DEFAULT_MAP;
 } catch {}
@@ -91,13 +92,14 @@ function begin() {
 newMatch();
 const view = createView(canvas, w);
 
-// How the arena looks. Yours alone: a friend online picks their own.
-$('looks').innerHTML = Object.entries(LOOKS).map(([k, l]) => `<label for="l-${k}"><input type="radio" name="look" id="l-${k}" value="${k}"><i style="background:linear-gradient(90deg,${l.floor} 33%,${l.wall} 33% 67%,${l.roof} 67%)"></i>${l.name}</label>`).join('');
-function setLook(k) { if (!Object.hasOwn(LOOKS, k)) k = 'stripes'; $('l-' + k).checked = true; view.setLook(k); LOOKS[k].dial.forEach((c, i) => $(i ? 'dial-roof' : 'dial-floor').setAttribute('stroke', c)); }
-let savedLook = 'stripes';
-try { savedLook = localStorage.getItem('duality-look') ?? savedLook; } catch {}
+// How the arena looks. Yours alone: a friend online picks their own. The looks before Industrial show only with the extras.
+const LOOK = 'industrial';
+$('looks').innerHTML = Object.entries(LOOKS).map(([k, l]) => `<label for="l-${k}"${k === LOOK ? '' : ' class="extra"'}><input type="radio" name="look" id="l-${k}" value="${k}"><i style="background:linear-gradient(90deg,${l.floor} 33%,${l.wall} 33% 67%,${l.roof} 67%)"></i>${l.name}</label>`).join('');
+function setLook(k) { if (!Object.hasOwn(LOOKS, k)) k = LOOK; $('l-' + k).checked = true; view.setLook(k); LOOKS[k].dial.forEach((c, i) => $(i ? 'dial-roof' : 'dial-floor').setAttribute('stroke', c)); }
+let savedLook = LOOK;
+try { savedLook = localStorage.getItem('duality-arena') ?? savedLook; } catch {}
 setLook(savedLook);
-$('looks').addEventListener('change', (e) => { setLook(e.target.value); try { localStorage.setItem('duality-look', e.target.value); } catch {} });
+$('looks').addEventListener('change', (e) => { setLook(e.target.value); try { localStorage.setItem('duality-arena', e.target.value); } catch {} });
 function setBright(v) { v = Math.max(40, Math.min(180, +v || 100)); $('bright').value = v; $('brightness').textContent = v + '%'; view.setBright(v / 100); }
 let savedBright = 100;
 try { savedBright = localStorage.getItem('duality-lighting') ?? savedBright; } catch {}
@@ -253,7 +255,7 @@ addEventListener('pagehide', () => net?.link.close());
 async function lock() {
   try { await canvas.requestPointerLock(); } catch { lockRefused(); }
 }
-function lockRefused() { if (playing) $('hint').textContent = 'Click the arena to capture the mouse, or hold and drag to look and press F to fire. P pauses.'; }
+function lockRefused() { if (playing) $('hint').textContent = 'Click the arena to capture the mouse, or hold and drag to look. P pauses.'; }
 document.addEventListener('pointerlockerror', lockRefused);
 canvas.addEventListener('click', (e) => { if (playing && !locked && e.pointerType !== 'touch') lock(); });
 document.addEventListener('pointerlockchange', () => {
@@ -308,6 +310,14 @@ $('start').addEventListener('click', go);
 $('pause').addEventListener('click', pause);
 $('ready').addEventListener('click', () => (readied = true));
 $('restart').addEventListener('click', () => { newMatch(); if (!net) $('start').textContent = 'Play'; });
+
+// The ` key shows the extra settings in the menu, and hides them again. Some keyboards have that sign on another key.
+addEventListener('keydown', (e) => {
+  if (e.code !== 'Backquote' && !['`', '~'].includes(e.key)) return;
+  if (e.repeat || playing || intro || film || listing || e.ctrlKey || e.metaKey || e.altKey || e.target.matches?.('#name, #link')) return;
+  e.preventDefault();
+  if (document.body.classList.toggle('extras')) $('look').scrollIntoView({ block: 'start' });
+});
 
 // Tuning
 $('map').innerHTML = Object.entries(MAPS).map(([k, m]) => `<option value="${k}">${m.name}</option>`).join('');

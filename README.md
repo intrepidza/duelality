@@ -16,7 +16,7 @@ Arena shooter prototype: curved walls you can run up, jump pads that flip you be
 - `assets/logo.svg` is the neon logo on the title screen and at the top of the menu.
 - The title screen (`startIntro` in `src/main.js`) plays the latest replay behind the logo, seen from the side of the arena (`fromSide` in `src/view.js`), or two bots fighting if there is none. `?test` and `?test=live` go straight to the menu; `?test=title` keeps the title screen.
 - `src/marks.js` draws the holes and burns that shots leave on the arena for `MARK_LIFE` (20) seconds.
-- `src/input.js` and `src/main.js` handle controls, HUD and tuning.
+- `src/input.js` and `src/main.js` handle controls, HUD and tuning. The ` key in the menu shows the settings marked `extra` in `index.html`: tuning, the map and every arena look but Industrial.
 - The arena's raised areas are switched off. To bring them back, set `LAYOUT` to `LAYOUTS.mounds` in `src/arena.js` and raise `PROTOCOL` in `src/duel.js`. The branch `arena-with-mounds` holds the whole game as it was with them.
 - There are two maps, chosen in the menu: `MAPS` in `src/arena.js`, with `DEFAULT_MAP` the one everyone starts on. They differ only in `curve`, the radius in metres where the floor and roof bend into the walls. `setMap` switches between them. The branch `arena-wide-curves` holds the game as it was with only the original map.
 - Movement values, including `jumpAnywhere`, are in `DEFAULTS` in `src/sim.js`.

@@ -103,6 +103,7 @@ small{font-size:15px}
 #link,#name{font:inherit;font-weight:600;color:inherit;background:var(--field);border:2px solid var(--line);border-radius:6px;min-height:44px;padding:0 10px;width:100%}
 #netline:empty{display:none}#netline{font-weight:600}
 #leave{background:none;color:var(--link);font-size:18px;min-height:44px;padding:0;text-decoration:underline;justify-self:start}
+body:not(.extras) .extra{display:none!important}
 .online .solo,.guest .rule,.guest #restart,.guest #reset{display:none}
 #score .bot b{color:#c3a3ff}
 #news{position:absolute;top:24%;left:0;right:0;text-align:center;font-size:32px;font-weight:800;line-height:1.1;text-shadow:0 2px 0 var(--ink),0 0 14px var(--ink)}
@@ -198,7 +199,6 @@ small{font-size:15px}
     <label for="goal"><span id="goal-label">Kills to win</span><output id="o-goal" for="goal"></output><input type="range" id="goal" step="1"></label>
     <small id="goal-when"></small>
   </fieldset>
-  <label for="map" class="rule">Map<select id="map"></select></label>
   <p id="friend-goal"></p>
   <button id="replays-open">Replays</button>
   <section id="friends">
@@ -207,19 +207,20 @@ small{font-size:15px}
     <p id="netline" role="status"></p>
     <button id="leave" hidden>Leave this match</button>
   </section>
-  <fieldset><legend>Arena look</legend><div id="looks"></div></fieldset>
+  <fieldset id="look"><legend>Arena look</legend><div id="looks"></div></fieldset>
+  <label for="map" class="rule extra">Map<select id="map"></select></label>
   <label for="bright">Lighting<output id="brightness" for="bright">100%</output><input type="range" id="bright" min="40" max="180" step="5" value="100"></label>
   <label for="track-pick">Music<select id="track-pick"></select></label>
   <label for="music">Music volume<output id="o-music"></output><input type="range" id="music" min="0" max="1" step="0.05"></label>
   <label for="skill" class="solo">Bot<select id="skill"><option value="off">Off</option><option value="easy">Easy</option><option value="normal">Normal</option><option value="hard">Hard</option></select></label>
+  <div id="tuning" class="extra"></div>
+  <label class="check rule extra"><input type="checkbox" id="anywhere">Allow normal jumps on walls and roof</label>
+  <div class="row extra"><button id="restart">New match</button><button id="reset">Reset tuning</button></div>
   <dl>
     <dt>W A S D</dt><dd>Move</dd><dt>Space</dt><dd>Jump. Press again in mid-air to fire your jump-jets, or just as you land to keep your speed</dd>
     <dt>Left click</dt><dd>Fire</dd><dt>Right click</dt><dd>Hold to zoom in, or place the second portal with the portal gun</dd>
     <dt>2</dt><dd>Machine gun</dd><dt>E</dt><dd>Rocket launcher</dd><dt>R</dt><dd>Sniper rifle</dd><dt>Q</dt><dd>Grenade launcher</dd><dt>X</dt><dd>Shotgun</dd><dt>C</dt><dd>Plasma gun</dd><dt>Z</dt><dd>Portal gun</dd><dt>Wheel</dt><dd>Camera distance. All the way in is first person</dd><dt>V</dt><dd>First or third person</dd><dt>[ and ]</dt><dd>Rockets split into missiles sooner or later</dd><dt>F1</dt><dd>Ready, or not ready. The match starts when everyone is</dd><dt>Tab</dt><dd>Hold to see the scores</dd><dt>Esc or P</dt><dd>Pause</dd>
   </dl>
-  <div id="tuning"></div>
-  <label class="check rule"><input type="checkbox" id="anywhere">Allow normal jumps on walls and roof</label>
-  <div class="row"><button id="restart">New match</button><button id="reset">Reset tuning</button></div>
 </main>
 <section id="replays" aria-label="Replays">
   <button id="replays-back">Back to the menu</button>
