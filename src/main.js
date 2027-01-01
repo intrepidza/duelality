@@ -50,7 +50,7 @@ const nav = () => (routes[MAP] ??= buildNav());
 let ME = 0, net = null, connecting = false, room = null, matches = 0;
 let film = null, held = null, rolling = false, pace = 1; // the replay being watched, the match it interrupted, and whether and how fast it plays
 let listing = false; // is the list of replays open?
-let w, bot, prev, entering = true, pick = null, playing = false, third = true, locked = false, bank = 0;
+let w, bot, prev, entering = true, pick = null, playing = false, third = false, locked = false, bank = 0;
 const snap = (p) => ({ eye: eye(p.s), up: p.s.up, fwd: p.s.fwd, pitch: p.s.pitch });
 const me = () => w.players[ME];
 // Your name, kept in this browser and sent only to a friend you play.
