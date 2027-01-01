@@ -42,15 +42,15 @@ const KINDS = {
 };
 
 /** kind: one of KINDS. rim: colour of the faint light around the outline, which keeps a player easy to spot. */
-export function surface(kind, colour, rim, envMap, { shine = 1, glimmer = 0.3 } = {}) {
+export function surface(kind, colour, rim, envMap, { shine = 1, glimmer = 0.3, narrow = 5 } = {}) {
   const m = new THREE.MeshStandardMaterial({ color: colour, metalness: 1, roughness: 1, envMap, envMapIntensity: shine, vertexColors: true, side: THREE.DoubleSide });
   m.customProgramCacheKey = () => 'finish-' + kind;
   m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, { grain: grainTexture(), rimC: { value: new THREE.Color(rim).multiplyScalar(glimmer) } });
+    Object.assign(s.uniforms, { grain: grainTexture(), rimC: { value: new THREE.Color(rim).multiplyScalar(glimmer) }, narrow: { value: narrow } });
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 face; varying vec3 spot; varying vec4 quad;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nspot = position; quad = face;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-        varying vec3 spot; varying vec4 quad; uniform sampler2D grain; uniform vec3 rimC; float metal, rough, high = 0.0; ${NOISE}
+        varying vec3 spot; varying vec4 quad; uniform sampler2D grain; uniform vec3 rimC; uniform float narrow; float metal, rough, high = 0.0; ${NOISE}
         // 1 up close, falling to 0 where a pattern this many times a metre would be too small to draw
         float near(float many) { return 1.0 - smoothstep(0.25, 0.7, length(fwidth(spot)) * many); }`)
       .replace('#include <color_fragment>', `#include <color_fragment>
@@ -67,15 +67,16 @@ export function surface(kind, colour, rim, envMap, { shine = 1, glimmer = 0.3 } 
         float det = dot(px, r1);
         normal = normalize(abs(det) * normal - sign(det) * (dFdx(high) * r1 + dFdy(high) * r2));`)
       .replace('#include <emissivemap_fragment>', `
-        totalEmissiveRadiance += rimC * pow(1.0 - abs(dot(normal, normalize(vViewPosition))), 5.0);`);
+        totalEmissiveRadiance += rimC * pow(1.0 - abs(dot(normal, normalize(vViewPosition))), narrow);`);
   };
   return m;
 }
 
 /** Light strips: white-hot in the middle, the player's colour at the sides. */
 export function strip(colour) {
-  return new THREE.ShaderMaterial({
-    side: THREE.DoubleSide, uniforms: { c: { value: new THREE.Color(colour) } },
+  const color = new THREE.Color(colour);
+  return Object.assign(new THREE.ShaderMaterial({
+    side: THREE.DoubleSide, uniforms: { c: { value: color } },
     vertexShader: 'attribute vec4 face; varying vec4 quad; void main() { quad = face; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
     fragmentShader: `uniform vec3 c; varying vec4 quad;
       void main() {
@@ -83,7 +84,57 @@ export function strip(colour) {
         gl_FragColor = vec4(mix(mix(c, vec3(1.0), 0.55), c, smoothstep(0.1, 0.8, k)), 1.0);
         #include <colorspace_fragment>
       }`,
-  });
+  }), { color });
+}
+
+/** The haze of light around neon strips, one soft bar facing the camera for each strip in haloGeometry. */
+export function halo(colour, reach = 0.1, strength = 0.85) {
+  const color = new THREE.Color(colour);
+  return Object.assign(new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, uniforms: { c: { value: color }, reach: { value: reach }, strength: { value: strength } },
+    vertexShader: `attribute vec3 tip, out1; attribute vec3 corner; uniform float reach; varying vec2 p; varying float len, wide, seen;
+      void main() {
+        // position and tip are the two ends of the strip; corner is which end, which side, and the strip's half-width
+        vec3 a = (modelViewMatrix * vec4(position, 1.0)).xyz, b = (modelViewMatrix * vec4(tip, 1.0)).xyz, mid = (a + b) * 0.5;
+        vec2 d = b.xy - a.xy; len = length(d) * 0.5; d = len > 1e-5 ? normalize(d) : vec2(1.0, 0.0); wide = corner.z;
+        float r = reach + wide; p = vec2(corner.x * (len + r), corner.y * r);
+        vec3 at = mid + vec3(d * p.x + vec2(-d.y, d.x) * p.y, 0.0);
+        seen = smoothstep(-0.15, 0.35, dot(normalize(mat3(modelViewMatrix) * out1), normalize(-mid)));
+        gl_Position = projectionMatrix * vec4(at * (1.0 - 0.09 / max(length(at), 0.2)), 1.0); // just in front of the armour
+      }`,
+    fragmentShader: `uniform vec3 c; uniform float reach, strength; varying vec2 p; varying float len, wide, seen;
+      void main() {
+        float d = max(length(vec2(max(abs(p.x) - len, 0.0), p.y)) - wide, 0.0) / reach, k = max(1.0 - d, 0.0);
+        gl_FragColor = vec4(c * (k * k * k * strength * seen), 1.0);
+        #include <colorspace_fragment>
+      }`,
+  }), { color });
+}
+/** Finds the separate strips in a mesh of glowing parts and returns the bars for halo(). */
+export function haloGeometry(geo) {
+  const P = geo.attributes.position, N = geo.attributes.normal, ix = geo.index, count = ix ? ix.count : P.count, v = (i) => (ix ? ix.getX(i) : i);
+  const up = new Map(), find = (k) => { while (up.get(k) !== k) k = up.get(k); return k; }, key = (i) => [P.getX(i), P.getY(i), P.getZ(i)].map((q) => Math.round(q * 5e3)).join();
+  for (let i = 0; i < P.count; i++) up.set(key(i), key(i));
+  for (let i = 0; i < count; i += 3) for (const k of [1, 2]) up.set(find(key(v(i + k))), find(key(v(i))));
+  const parts = new Map(), at = (i) => new THREE.Vector3().fromBufferAttribute(P, i);
+  for (let i = 0; i < count; i += 3) {
+    const k = find(key(v(i))), q = parts.get(k) ?? { pts: [], out: new THREE.Vector3() }, [a, b, c] = [0, 1, 2].map((j) => at(v(i + j)));
+    q.pts.push(a, b, c); q.out.addScaledVector(new THREE.Vector3().fromBufferAttribute(N, v(i)), b.clone().sub(a).cross(c.clone().sub(a)).length());
+    parts.set(k, q);
+  }
+  const out = { position: [], tip: [], out1: [], corner: [] }, index = [];
+  for (const { pts, out: n } of parts.values()) {
+    const mid = new THREE.Box3().setFromPoints(pts).getCenter(new THREE.Vector3()), far = pts.reduce((m, p) => (p.distanceTo(mid) > m.distanceTo(mid) ? p : m)), axis = far.clone().sub(mid).normalize();
+    n.normalize(); axis.addScaledVector(n, -axis.dot(n)).normalize();
+    const side = n.clone().cross(axis), most = (d) => Math.max(...pts.map((p) => Math.abs(p.clone().sub(mid).dot(d)))), w = most(side), l = Math.max(most(axis) - w, 0);
+    const a = mid.clone().addScaledVector(axis, -l), b = mid.clone().addScaledVector(axis, l), base = out.position.length / 3;
+    for (const x of [-1, 1]) for (const y of [-1, 1]) { out.position.push(...a); out.tip.push(...b); out.out1.push(...n); out.corner.push(x, y, w); }
+    index.push(base, base + 1, base + 2, base + 2, base + 1, base + 3);
+  }
+  const g = new THREE.BufferGeometry();
+  for (const k in out) g.setAttribute(k, new THREE.Float32BufferAttribute(out[k], 3));
+  g.setIndex(index);
+  return g;
 }
 
 /** The Industrial room as armour reflects it: dark walls, a white strip round the middle, red light low and blue light high. */

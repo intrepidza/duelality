@@ -2,7 +2,7 @@
 // -z with its feet at y = 0. Their names are CHARACTERS and RETIRED in game.js.
 import * as THREE from 'three';
 import { merge } from './mesh.js';
-import { surface, strip } from './finish.js';
+import { surface, strip, halo, haloGeometry } from './finish.js';
 
 const PI = Math.PI, V = (x, y, z) => new THREE.Vector3(x, y, z);
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
@@ -441,6 +441,13 @@ const build = {
 const LOOK = { gridiron: ['#a8adb5', '#e2ae8c'], pugil: ['#b9bec6', '#6b4128'], cannonball: ['#80858d', '#a56a47'], slipstream: ['#c3c8cf', '#d39a76'], centurion: ['#b4b6b8', '#8a5636'] }; // steel, skin
 const models = {}; // each character's geometry is built once and shared
 
+// Adds the haze around the strips to a finished body.
+function lit(root, fine) {
+  const strips = [];
+  if (fine) root.traverse((o) => { if (o.isMesh && o.name === 'glow') strips.push(o); });
+  for (const o of strips) { const m = new THREE.Mesh(haloGeometry(o.geometry)); m.name = 'halo'; m.renderOrder = 5; o.parent.add(m); }
+  return root;
+}
 /** One character, ready to pose. colours: { paint, suit, glow }. envMap is the light around them. */
 export function gladiator(key, colours, envMap, fine = false) {
   // Matte all over. The surroundings only shade the armour softly, so its shape still shows.
@@ -448,12 +455,13 @@ export function gladiator(key, colours, envMap, fine = false) {
   const mats = { steel: matte(new THREE.Color(steel).multiplyScalar(0.5)), paint: matte(colours.paint), gold: matte('#c08a2e'), dark: matte('#26272c'), suit: matte(colours.suit), skin: matte(skin), glow: new THREE.MeshBasicMaterial({ color: colours.glow, side: THREE.DoubleSide }) };
   mats.hide = mats.dark;
   if (fine) {
-    const real = (kind, colour, more) => surface(kind, colour, colours.rim, envMap, more);
+    const real = (kind, colour, more) => surface(kind, colour, colours.rim, envMap, colours.neon ? { ...more, glimmer: 1.1, narrow: 3 } : more);
     for (const k in mats) if (mats[k].isMeshStandardMaterial) mats[k].dispose();
     Object.assign(mats, { steel: real('steel', '#62676f'), paint: real('paint', colours.paint), gold: real('steel', '#b98a3c'), dark: real('hide', '#26272b', { shine: 0.8 }), hide: real('hide', '#3a261a', { shine: 0.8 }), suit: real('suit', colours.suit, { shine: 0.9 }), skin: real('skin', skin, { shine: 0.8, glimmer: 0.15 }), glow: strip(colours.glow) });
+    if (colours.neon) mats.halo = halo(colours.neon);
   }
-  const shape = key + (fine ? '+' : ''), root = (models[shape] ??= build[key](fine).finish()).clone(), bones = {};
-  root.traverse((o) => { if (o.isMesh) o.material = mats[o.name]; else if (o.name) bones[o.name] = o; });
+  const shape = key + (fine ? '+' : ''), root = (models[shape] ??= lit(build[key](fine).finish(), fine)).clone(), bones = {};
+  root.traverse((o) => { if (o.isMesh) { o.material = mats[o.name] ?? mats.glow; o.visible = o.name in mats; } else if (o.name) bones[o.name] = o; });
   const hands = new THREE.Group();
   bones.spine.add(hands);
   return { root, bones, hands, mats, key, run: 0, air: 0, stride: 0, way: [0, -1] };

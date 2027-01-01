@@ -68,7 +68,7 @@ function boostMesh(pad) {
 }
 
 // You, then your opponent, whichever characters you are.
-const FINE_TEAM = [{ paint: '#9c927b', suit: '#15233f', glow: '#ffa51e', rim: '#7fa6cc' }, { paint: '#402183', suit: '#191428', glow: '#5dffa0', rim: '#9a6bff' }];
+const FINE_TEAM = [{ paint: '#9c927b', suit: '#15233f', glow: '#ffa51e', rim: '#7fa6cc' }, { paint: '#402183', suit: '#191428', glow: '#b026ff', rim: '#a020ff', neon: '#9d1cff' }];
 export const TEAM = [{ paint: '#f3ead6', suit: '#1d4aa3', glow: PAD }, { paint: '#7a3df0', suit: '#2a1f52', glow: '#7dffb0' }];
 const HOLD = { machine: [0.2, -0.17, -0.5], rocket: [0.23, -0.22, -0.6], sniper: [0.18, -0.17, -0.5], grenade: [0.2, -0.17, -0.5], shotgun: [0.2, -0.17, -0.5], plasma: [0.21, -0.18, -0.52], gate: [0.2, -0.18, -0.48] }, HELD_SCALE = 0.72, HELD_FOV = 55;
 export const ZOOM = 1.4; // how much bigger everything looks while zoomed in
