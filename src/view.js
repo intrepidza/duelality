@@ -11,10 +11,11 @@ import { createArrivals } from './arrivals.js';
 import { createMarks } from './marks.js';
 import { createPortal, PORTAL } from './portal.js';
 import { createGates, gateColour } from './gates.js';
-import { MAP, PADS, PAD_RADIUS, BOOSTS, PORTALS, padPoint, portalPoint, normal, field, project } from './arena.js';
+import { MAP, CURVE, PADS, PAD_RADIUS, BOOSTS, PORTALS, padPoint, portalPoint, normal, field, project } from './arena.js';
 import { add, mul, dot, cross, len, lerp, norm, flat } from './vec.js';
 import { EYE, TICK, eye, feet } from './sim.js';
 import { LOOKS, arenaMaterials } from './looks.js';
+import { weather } from './industrial.js';
 import { trace, ballRadius, isMissile, DROP_STAY, WEAPONS, WEAPON_KEYS } from './game.js';
 
 const PAD = '#ffd23c', BOOST = '#c6ff4a';
@@ -106,12 +107,13 @@ export function createView(canvas, w0) {
   renderer.autoClear = false;
   const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(75, 1, 0.05, 200);
   const hemis = [], light = () => { const l = new THREE.HemisphereLight('#fff4e0', '#8a6a60', 2.4); hemis.push(l); return l; };
-  const arena = arenaMaterials(LAMPS, GLOWS), shell = new THREE.Mesh(undefined, arena.materials.stripes), bulb = new THREE.MeshBasicMaterial();
+  const arena = arenaMaterials(LAMPS, GLOWS), shell = new THREE.Mesh(undefined, arena.materials.stripes), bulb = new THREE.MeshBasicMaterial(), bulbs = [], dirt = { value: 0 };
   scene.add(shell, light());
   for (const l of LAMPS) {
     const m = new THREE.Mesh(new THREE.SphereGeometry(0.55, 24, 16), bulb);
     m.position.set(...l);
     scene.add(m);
+    bulbs.push(m);
   }
   const pads = PADS.map(padMesh);
   for (const p of pads) scene.add(p.group, p.mark);
@@ -122,6 +124,7 @@ export function createView(canvas, w0) {
   /** Put up the walls and portals of the map being played. */
   function shape() {
     drawn = MAP;
+    arena.curve.value = CURVE;
     shapes[MAP] ??= { walls: arenaGeometry(), portals: PORTALS.map((_, i) => createPortal(i, clock)) };
     for (const p of portals) scene.remove(p.group);
     shell.geometry = shapes[MAP].walls;
@@ -146,11 +149,17 @@ export function createView(canvas, w0) {
   const drops = new Map(); // by id
   /** Take away the dropped guns that are not in the list. */
   const tidy = (list) => { for (const [id, d] of drops) if (!list.some((o) => o.id === id)) { scene.remove(d.group); d.rim.material.dispose(); drops.delete(id); } };
+  /** A character in a side's colours, who can get dirty. */
+  function character(look, side) {
+    const body = gladiator(look, TEAM[side], reflections), seen = new Set();
+    body.root.traverse(({ material: m }) => { if (m?.isMeshStandardMaterial && !seen.has(m)) { seen.add(m); weather(m, dirt); } });
+    return body;
+  }
   /** The model for a side and a character, built the first time it is needed. */
   function fighter(side, look) {
     const key = side + look;
     if (!fighters.has(key)) {
-      const body = gladiator(look, TEAM[side], reflections), group = new THREE.Group(), guns = Object.fromEntries(WEAPON_KEYS.map((k) => [k, gun(k)]));
+      const body = character(look, side), group = new THREE.Group(), guns = Object.fromEntries(WEAPON_KEYS.map((k) => [k, gun(k)]));
       shine(side, body);
       relight(body.root);
       group.add(body.root);
@@ -168,7 +177,7 @@ export function createView(canvas, w0) {
   function leaveBody({ who, by, weapon, drop }, w, me) {
     const p = w.players[who], { s } = p, side = who === me ? 0 : 1, size = s.size, last = stood[who];
     const at = last && len(add(last.eye, eye(s), -1)) < 2 ? last : { eye: eye(s), up: s.up, fwd: s.fwd, pitch: s.pitch };
-    const group = new THREE.Group(), body = gladiator(p.look, TEAM[side], reflections), held = gun(p.weapon), old = fighters.get(side + p.look);
+    const group = new THREE.Group(), body = character(p.look, side), held = gun(p.weapon), old = fighters.get(side + p.look);
     shine(side, body); relight(body.root); relight(held);
     group.add(body.root); body.hands.add(held);
     group.position.set(...add(at.eye, at.up, -EYE * size)); group.scale.setScalar(size);
@@ -185,14 +194,33 @@ export function createView(canvas, w0) {
   function shine(side, body) {
     body.root.traverse((o) => { if (side && (o.name === 'paint' || o.name === 'suit') && o.material) o.material.emissive.set(TEAM[side].paint).multiplyScalar(style.rival); });
   }
+  // A look with a material of its own is slow on a weak graphics chip. If most pictures take longer than 1/45 s, give up
+  // the reflections, then sharpness, a step at a time. Choosing a look starts again from the best.
+  const sharp = Math.min(devicePixelRatio, 2), STEPS = [[1, sharp], [0, sharp], [0, Math.min(sharp, 1)], [0, Math.min(sharp, 1) * 0.75]];
+  let ease = 0, late = 0, frames = 0, spent = 0, before = 0;
+  function easeTo(n) { ease = n; late = frames = spent = 0; arena.rich.value = STEPS[n][0]; if (renderer.getPixelRatio() !== STEPS[n][1]) renderer.setPixelRatio(STEPS[n][1]); }
+  function keepUp() {
+    const now = performance.now(), gap = now - before;
+    before = now;
+    if (!style.material || ease === STEPS.length - 1 || gap > 1500) return; // a longer gap is a hidden tab or a pause
+    frames++;
+    spent += gap;
+    if (gap > 1000 / 45) late++;
+    if (spent < 3000) return;
+    if (late > frames / 2) easeTo(ease + 1); // most of them, so that one hitch doesn't count
+    else late = frames = spent = 0;
+  }
   /** Change how the arena looks, at any time. */
   function setLook(key) {
     style = LOOKS[key];
     shell.material = arena.materials[key];
     bulb.color.set(style.lamp);
+    for (const m of bulbs) m.scale.setScalar(style.bulb ?? 1);
+    dirt.value = style.dirt ?? 0;
+    easeTo(0);
+    setBright(arena.bright.value);
     for (const [k, f] of fighters) shine(+k[0], f.body);
   }
-  setLook('stripes');
   /** Set what shiny things under `root` reflect to the current brightness. */
   function relight(root) {
     root.traverse((o) => { const m = o.material; if (m?.envMap) m.envMapIntensity = (m.userData.shine ??= m.envMapIntensity) * soft; });
@@ -201,7 +229,7 @@ export function createView(canvas, w0) {
   /** Lighting: 1 is normal. Players and guns change by less than the arena, so nobody can hide in the dark. */
   function setBright(k) {
     arena.bright.value = k;
-    soft = 1 + (k - 1) * 0.6;
+    soft = (1 + (k - 1) * 0.6) * (style.figures ?? 1);
     for (const h of hemis) h.intensity = 2.4 * soft;
     relight(scene);
     relight(handScene);
@@ -306,6 +334,7 @@ export function createView(canvas, w0) {
 
   /** poses[i] is player i blended between ticks. behind: metres from the eye to the third-person camera. Returns where the crosshair belongs, in pixels from centre. */
   function render(w, poses, time, dt, { me = 0, alpha = 1, third = false, fov = 90, zoom = false, behind = 3, aside = false, split = Infinity } = {}) {
+    keepUp();
     const cw = canvas.clientWidth, ch = canvas.clientHeight, size = renderer.getSize(new THREE.Vector2());
     if (size.x !== cw || size.y !== ch) renderer.setSize(cw, ch, false);
     zoomed += ((zoom ? ZOOM : 1) - zoomed) * Math.min(1, dt * 18);

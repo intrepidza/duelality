@@ -1,6 +1,7 @@
 // How the arena can look. Each look is a piece of GLSL that fills in paint, glow and gloss for a point on the surface.
 // D is metres along the surface from the seam at mid-height; past FLAT you are on the level floor or roof.
 import * as THREE from 'three';
+import { industrialMaterial } from './industrial.js';
 
 // Flat colours that step up the curves.
 const STRIPES = `
@@ -14,6 +15,8 @@ const STRIPES = `
 // floor, wall, roof: the three surface colours. fog, lamp, amb, lit: how the air and lamps look.
 // rival: how much an opponent's colours shine by themselves, so they stand out from a dark arena.
 // dial: the floor and roof on the on-screen dial.
+// Optional: figures, how strongly players, guns and pickups are lit; dirt, how grimy the players are; bulb, the size of
+// the lamps; material, a whole material in place of glsl.
 export const LOOKS = {
   stripes: {
     name: 'Sunset stripes', dial: ['#ff7a52', '#3fc0c8'], rival: 0, floor: '#d9452b', wall: '#f7dfae', roof: '#14727f', fog: '#4a2b2c', lamp: '#fff1d0', amb: 0.46, lit: 0.8,
@@ -37,13 +40,17 @@ export const LOOKS = {
       glow = hue * (fine * 0.85 + wide * 0.035) + hue * band(D, FLAT, 0.09) * 1.3;
       glow += vec3(1.0) * band(P.y, 0.0, 0.07) + hue * band(P.y, 0.0, 0.4) * 0.12; gloss = 0.07;`,
   },
+  industrial: {
+    name: 'Industrial', dial: ['#ff7a52', '#3fc0c8'], rival: 0.35, floor: '#8a3a2c', wall: '#8b93a0', roof: '#1f6f86', lamp: '#eaf4ff',
+    figures: 0.6, dirt: 1, bulb: 0.55, material: industrialMaterial,
+  },
 };
 
 export function arenaMaterials(lampSpots, GLOWS) {
-  const glows = { value: Array.from({ length: GLOWS }, () => new THREE.Vector4()) }, bright = { value: 1 }; // the lighting slider
+  const glows = { value: Array.from({ length: GLOWS }, () => new THREE.Vector4()) }, bright = { value: 1 }, curve = { value: 6 }, rich = { value: 1 }; // the lighting slider, the radius of the map's curves, and whether to draw reflections
   const lamps = { value: lampSpots.map((l) => new THREE.Vector3(...l)) }, N = lampSpots.length;
   const materials = {};
-  for (const [key, look] of Object.entries(LOOKS)) materials[key] = new THREE.ShaderMaterial({
+  for (const [key, look] of Object.entries(LOOKS)) materials[key] = look.material ? look.material(lampSpots, { glows, bright, curve, rich }) : new THREE.ShaderMaterial({
     uniforms: {
       glows, bright, lamps, floorC: { value: new THREE.Color(look.floor) }, wallC: { value: new THREE.Color(look.wall) }, roofC: { value: new THREE.Color(look.roof) },
       fogC: { value: new THREE.Color(look.fog) }, amb: { value: look.amb }, lit: { value: look.lit },
@@ -88,5 +95,5 @@ export function arenaMaterials(lampSpots, GLOWS) {
         #include <colorspace_fragment>
       }`,
   });
-  return { materials, glows, bright };
+  return { materials, glows, bright, curve, rich };
 }
