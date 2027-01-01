@@ -9,8 +9,8 @@ import { merge } from './mesh.js';
 
 const MINE = ['#2fe6b0', '#ff8a1f'], THEIRS = ['#a06bff', '#a06bff'];
 export const gateColour = (mine, i) => (mine ? MINE : THEIRS)[i];
-const HALO = GATE_RADIUS * 1.75, RINGS = 14, SPOKES = 64, LIFT = 0.06, CLAMPS = 8, MOTES = 30;
-const VIEW_RANGE = 24; // metres; past this a portal shows only its energy, to save drawing the arena again
+const HALO = GATE_RADIUS * 1.75, RINGS = 14, SPOKES = 64, LIFT = 0.06, CLAMPS = 8, MOTES = 50, S = 1.6; // S: how heavy the ring is
+const VIEW_RANGE = 32; // metres; past this a portal shows only its energy, to save drawing the arena again
 const V = (a) => new THREE.Vector3(...a);
 
 const NOISE = `
@@ -131,11 +131,11 @@ function createGate(scene, time) {
     basis.value.set(side[0], top[0], n[0], side[1], top[1], n[1], side[2], top[2], n[2]);
 
     const hoop = (r, thick, lift) => new THREE.TubeGeometry(new THREE.CatmullRomCurve3(Array.from({ length: 32 }, (_, k) => V(rim(r, (k / 32) * Math.PI * 2, lift))), true), 72, thick, 8, true);
-    const R = GATE_RADIUS, dark = [hoop(R + 0.08, 0.085, 0.02)], light = [], shine = [hoop(R + 0.01, 0.022, 0.09), hoop(R + 0.175, 0.012, 0.05)], bulbs = [];
+    const R = GATE_RADIUS, dark = [hoop(R + 0.08 * S, 0.085 * S, 0.02)], light = [], shine = [hoop(R + 0.01, 0.022 * S, 0.09 * S), hoop(R + 0.175 * S, 0.012 * S, 0.05 * S)], bulbs = [];
     for (let k = 0; k < CLAMPS; k++) {
-      const a = ((k + 0.5) / CLAMPS) * Math.PI * 2, big = k % 2, at = on(Math.cos(a) * (R + 0.1), Math.sin(a) * (R + 0.1)), up = normal(at), out = add(rim(R + 0.3, a, 0), rim(R - 0.1, a, 0), -1);
+      const a = ((k + 0.5) / CLAMPS) * Math.PI * 2, big = k % 2, at = on(Math.cos(a) * (R + 0.1 * S), Math.sin(a) * (R + 0.1 * S)), up = normal(at), out = add(rim(R + 0.3, a, 0), rim(R - 0.1, a, 0), -1);
       const away = norm(add(out, up, -dot(out, up)));
-      const frame = new THREE.Matrix4().makeBasis(V(cross(away, up)), V(away), V(up)).setPosition(V(local(at, up, 0)));
+      const frame = new THREE.Matrix4().makeBasis(V(cross(away, up)), V(away), V(up)).scale(new THREE.Vector3(S, S, S)).setPosition(V(local(at, up, 0)));
       const box = (list, w, h, d, y, z) => list.push(new THREE.BoxGeometry(w, h, d).translate(0, y, z).applyMatrix4(frame));
       box(dark, big ? 0.34 : 0.24, 0.34, 0.16, 0.02, 0.05);
       box(light, big ? 0.24 : 0.15, big ? 0.46 : 0.26, 0.12, big ? 0.08 : 0.02, 0.12);

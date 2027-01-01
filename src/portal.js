@@ -5,7 +5,8 @@ import { add, cross, norm } from './vec.js';
 
 export const PORTAL = '#4aa8ff';
 const WINDOW_RANGE = 45; // metres; beyond this the view through isn't drawn, to save time
-const CLAMPS = 12, MOTES = 44, HALO = 4.6;
+const CLAMPS = 12, MOTES = 80, HALO = PORTAL_RADIUS + 2.4; // the halo stays on the wall: more would fold over floor and roof
+const S = 1.6; // how heavy the frame is
 const V = (a) => new THREE.Vector3(...a);
 const NOISE = `
   float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -45,7 +46,7 @@ export function createPortal(index, time) {
       void main() {
         float r = length(q) * ${HALO.toFixed(2)}, a = atan(q.y, q.x);
         float rays = 0.75 + 0.25 * sin(a * 12.0 + time * 0.6) * sin(a * 5.0 - time * 0.9);
-        float glow = exp(-(r - ${PORTAL_RADIUS.toFixed(2)}) * 1.5) * rays * smoothstep(${HALO.toFixed(2)}, 3.0, r);
+        float glow = exp(-(r - ${PORTAL_RADIUS.toFixed(2)}) * 1.5) * rays * smoothstep(${HALO.toFixed(2)}, ${(HALO - 1.6).toFixed(2)}, r);
         gl_FragColor = vec4(vec3(0.1, 0.38, 1.0) * glow * (0.2 + 0.8 * exp(-wave.z * 4.0)), 1.0);
         #include <colorspace_fragment>
       }`,
@@ -62,8 +63,8 @@ export function createPortal(index, time) {
       void main() {
         float r = length(q), a = atan(q.y, q.x);
         // A ring that spreads from wherever a player or shot passed through.
-        float d = length(q * ${PORTAL_RADIUS.toFixed(2)} - wave.xy), front = d - wave.z * 5.0;
-        float ring = exp(-front * front * 9.0) * exp(-wave.z * 2.5);
+        float d = length(q * ${PORTAL_RADIUS.toFixed(2)} - wave.xy), front = d - wave.z * 9.0;
+        float ring = exp(-front * front * 3.0) * exp(-wave.z * 2.5);
 
         float spin = a + 2.4 * log(r + 0.12) + time * 0.8;
         vec2 flow = vec2(cos(spin), sin(spin)) * (1.5 + r * 2.0);
@@ -96,12 +97,12 @@ export function createPortal(index, time) {
     group.add(new THREE.Mesh(new THREE.TubeGeometry(curve, 144, thick, 10, true), new THREE.MeshBasicMaterial({ color: colour })));
   };
   const metal = new THREE.MeshStandardMaterial({ color: '#3a4a72', roughness: 0.4, metalness: 0.2 }), dark = new THREE.MeshStandardMaterial({ color: '#1a2340', roughness: 0.5 });
-  hoop(PORTAL_RADIUS + 0.16, 0.2, 0, '#16203f');
-  hoop(PORTAL_RADIUS + 0.02, 0.05, 0.16, '#c4e8ff');
-  hoop(PORTAL_RADIUS + 0.36, 0.03, 0.08, PORTAL);
+  hoop(PORTAL_RADIUS + 0.16 * S, 0.2 * S, 0, '#16203f');
+  hoop(PORTAL_RADIUS + 0.02 * S, 0.05 * S, 0.16 * S, '#c4e8ff');
+  hoop(PORTAL_RADIUS + 0.36 * S, 0.03 * S, 0.08 * S, PORTAL);
   const lights = [];
   for (let k = 0; k < CLAMPS; k++) {
-    const a = ((k + 0.5) / CLAMPS) * Math.PI * 2, at = on(PORTAL_RADIUS + 0.22, a), n = normal(at), away = norm(add(on(PORTAL_RADIUS + 0.4, a), at, -1));
+    const a = ((k + 0.5) / CLAMPS) * Math.PI * 2, at = on(PORTAL_RADIUS + 0.22 * S, a), n = normal(at), away = norm(add(on(PORTAL_RADIUS + 0.4 * S, a), at, -1));
     const clamp = new THREE.Group(), big = k % 3 === 1;
     const part = (w, h, d, mat, y, z) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat); m.position.set(0, y, z); clamp.add(m); return m; };
     part(big ? 0.62 : 0.4, 0.62, 0.34, dark, 0, 0.08);
@@ -109,6 +110,7 @@ export function createPortal(index, time) {
     const lamp = part(big ? 0.16 : 0.09, big ? 0.55 : 0.3, 0.04, new THREE.MeshBasicMaterial({ color: '#ffffff' }), big ? 0.12 : 0, 0.32);
     lights.push(lamp.material);
     clamp.position.set(...at);
+    clamp.scale.setScalar(S);
     clamp.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(V(cross(away, n)), V(away), V(n)));
     group.add(clamp);
   }
@@ -123,7 +125,7 @@ export function createPortal(index, time) {
       uniform float time, tall; varying float fade;
       void main() {
         float t = fract(time * (0.18 + position.z * 0.16) + position.x), left = 1.0 - t;
-        float r = 0.3 + 2.5 * left, a = position.y * 6.28318 + t * t * 5.0;
+        float r = 0.5 + ${(PORTAL_RADIUS * 1.1).toFixed(2)} * left, a = position.y * 6.28318 + t * t * 5.0;
         vec4 p = viewMatrix * vec4(${centre[0].toFixed(3)} + ${out.toFixed(1)} * (0.15 + 2.2 * left * left * position.z), sin(a) * r, cos(a) * r, 1.0);
         fade = smoothstep(0.0, 0.25, t) * smoothstep(1.0, 0.8, t);
         gl_PointSize = min(14.0, tall * (0.035 + 0.04 * position.z) / -p.z);

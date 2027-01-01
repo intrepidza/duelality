@@ -1,7 +1,7 @@
 // Where bots can run: a coarse graph over the whole surface, floor, walls and roof alike,
 // with a one-way link for each jump pad and portal. Shortest paths over it use walls whenever they are quicker.
 import { add, len } from './vec.js';
-import { PADS, PAD_RADIUS, PORTALS, PORTAL_RADIUS, padPoint, portalPoint, surfacePoint } from './arena.js';
+import { PADS, PAD_RADIUS, PORTALS, PORTAL_RADIUS, padPoint, portalPoint, surfacePoint, throughPortal } from './arena.js';
 import { surfaceNet } from './surface.js';
 import { DEFAULTS, runSpeed } from './sim.js';
 
@@ -15,22 +15,27 @@ export function buildNav() {
     for (let i = 0; i < nodes.length; i++) { const g = gap(nodes[i], p); if (g < d) { d = g; best = i; } }
     return best;
   };
-  const gates = [
-    ...PADS.map((p) => ({ at: padPoint(p), far: surfacePoint({ ...p, side: -p.side }), time: 0.5, reach: PAD_RADIUS })),
-    ...PORTALS.map((_, i) => ({ at: portalPoint(i), far: portalPoint(1 - i), time: 0.05, reach: PORTAL_RADIUS })),
-  ];
-  // Costs are seconds. Crossing a gate by accident is expensive, so routes go round unless they mean to use it.
+  const pads = PADS.map((p) => ({ at: padPoint(p), far: surfacePoint({ ...p, side: -p.side }), time: 0.5, reach: PAD_RADIUS }));
+  // Which wall portal a place is inside, or -1. Stepping in from outside always lands you in the other one.
+  const inside = nodes.map((p) => PORTALS.findIndex((_, i) => gap(portalPoint(i), p) < PORTAL_RADIUS)), beyond = new Map(), shortcuts = new Map();
+  // Costs are seconds. Crossing a pad by accident is expensive, so routes go round unless they mean to use it.
   const join = (a, b) => {
+    const portal = inside[b];
+    if (portal >= 0 && inside[a] !== portal) {
+      if (!beyond.has(b)) beyond.set(b, nearest(throughPortal(nodes[b])));
+      const far = beyond.get(b), cost = gap(nodes[a], nodes[b]) / DEFAULTS.speed + 0.05;
+      if (cost < (links[a].get(far) ?? Infinity)) { links[a].set(far, cost); shortcuts.set(a * nodes.length + far, portalPoint(portal)); }
+      return;
+    }
     const speed = runSpeed([0, (nor[a * 3 + 1] + nor[b * 3 + 1]) / 2, 0], DEFAULTS);
-    links[a].set(b, gap(nodes[a], nodes[b]) / speed + (gates.some((g) => gap(g.at, nodes[b]) < g.reach + 0.6) ? 0.6 : 0));
+    links[a].set(b, gap(nodes[a], nodes[b]) / speed + (pads.some((g) => gap(g.at, nodes[b]) < g.reach + 0.6) ? 0.6 : 0));
   };
   for (let i = 0; i < index.length; i += 3)
     for (const [a, b] of [[0, 1], [1, 2], [2, 0]]) { join(index[i + a], index[i + b]); join(index[i + b], index[i + a]); }
-  const gateFrom = new Map();
-  for (const g of gates) {
+  for (const g of pads) {
     const a = nearest(g.at), b = nearest(g.far);
     links[a].set(b, g.time);
-    gateFrom.set(a, { to: b, at: g.at });
+    shortcuts.set(a * nodes.length + b, g.at);
   }
 
   /** Travel times from a point to everywhere, with path(p) giving waypoints to a destination. */
@@ -51,8 +56,8 @@ export function buildNav() {
         ids.reverse();
         const way = [];
         for (let i = 1; i < ids.length; i++) {
-          const gate = gateFrom.get(ids[i - 1]);
-          if (gate?.to === ids[i]) { way.push({ at: gate.at, gate: true }); break; } // replan on the other side
+          const gate = shortcuts.get(ids[i - 1] * nodes.length + ids[i]);
+          if (gate) { way.push({ at: gate, gate: true }); break; } // replan on the other side
           way.push({ at: nodes[ids[i]], gate: false });
         }
         if (!way.at(-1)?.gate) way.push({ at: p, gate: false });

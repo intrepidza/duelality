@@ -4,7 +4,7 @@
 // sets w.me, which makes it a guess: it moves and pushes that one player, but never decides damage or pickups.
 import { add, mul, dot, len, cross, norm, flat } from './vec.js';
 import { MAP, field, normal, project, raycast, surfacePoint, atPortal, portalExit, padPoint, portalPoint, PADS, PAD_RADIUS, BOOSTS, PORTALS, PORTAL_RADIUS, PICKUPS, SPAWNS } from './arena.js';
-import { spawn, step, look, eye, feet, viewDir, knock, DEFAULTS, CENTRE, GATE_RADIUS, gateWindow } from './sim.js';
+import { spawn, step, look, eye, feet, viewDir, knock, DEFAULTS, CENTRE, GATE_RADIUS, gateWindow, onGate } from './sim.js';
 
 // refire in seconds, spread in radians, damage per bullet or pellet
 export const WEAPONS = {
@@ -161,7 +161,7 @@ export function trace(w, from, dir, ignore, seen = {}, grow = 0) {
 function passage(w, owner, at, face, reach = 0.1, gap = 0.05) {
   const gates = w.players[owner]?.gates;
   if (gates?.[0] && gates[1] && field(at) < reach) {
-    const i = gates.findIndex((g) => { const n = normal(g), d = add(at, g, -1); return Math.abs(dot(d, n)) < reach + 0.6 && len(flat(d, n)) < GATE_RADIUS; });
+    const i = gates.findIndex((g) => onGate(at, g));
     if (i >= 0) {
       const map = gateWindow(gates[i], gates[1 - i], face), spot = project(add(gates[1 - i], map(add(at, gates[i], -1))), 8), n = normal(spot);
       // Always at least a little out of the surface, which may curve up in front of it.

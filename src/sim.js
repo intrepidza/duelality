@@ -7,7 +7,7 @@ export const TICK = 1 / 125;
 // Body measurements at size 1, in metres above the feet.
 export const EYE = 1.6;
 const MAX_RISE = 14; // caps how fast a blast or a portal can throw you off the surface
-export const GATE_RADIUS = 1.3; // of a portal placed with the portal gun
+export const GATE_RADIUS = 2.6; // of a portal placed with the portal gun
 export const CENTRE = 0.9; // body centre above the feet; pad flips turn around it
 
 // Metres and seconds. Quake 3's own values at 32 units to the metre.
@@ -107,13 +107,22 @@ function touchedPortal(s) {
   return PORTALS.findIndex(([x]) => x * s.pos[0] > 0 && Math.abs(s.pos[0]) > 30 && Math.hypot(s.pos[1], s.pos[2]) < PORTAL_RADIUS);
 }
 
+/** Is p, on or close to a surface, within the ring of a placed portal g? The ring is a flat disc pressed onto the surface, so
+ * go back along the surface's own direction at p to the flat disc. That gives the ring as drawn, on curves and pillars too. */
+export function onGate(p, g) {
+  const d = add(p, g, -1);
+  if (len(d) > GATE_RADIUS + 0.6) return false;
+  const n = normal(g), m = normal(p), lean = dot(n, m);
+  return lean > 0.2 && len(add(d, m, -dot(d, n) / lean)) < GATE_RADIUS;
+}
+
 /** Which of a player's own two portals they are at, if both are placed. */
 function touchedGate(s, gates) {
   if (!gates?.[0] || !gates[1]) return -1;
   const over = (g) => { const n = normal(g), d = add(s.pos, g, -1), h = dot(d, n); return h > -1 && h < 6 && len(flat(d, n)) < GATE_RADIUS; };
   // One you just came out of stays off until you step off it sideways, so landing back on it doesn't send you round again.
   if (s.gate >= 0 && !over(gates[s.gate])) s.gate = -1;
-  return field(s.pos) > 0.6 ? -1 : gates.findIndex((g, i) => i !== s.gate && over(g) && len(add(s.pos, g, -1)) < GATE_RADIUS + 0.6);
+  return field(s.pos) > 0.6 ? -1 : gates.findIndex((g, i) => i !== s.gate && onGate(s.pos, g));
 }
 
 /** How directions turn between a pair of portals. fwd settles it when they face exactly opposite ways. */

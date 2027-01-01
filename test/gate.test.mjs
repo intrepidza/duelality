@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createGame, stepGame, WEAPONS } from '../src/game.js';
 import { createHost, createGuest } from '../src/duel.js';
 import { field, normal, project, padPoint, PADS } from '../src/arena.js';
-import { spawn, eye, viewDir, TICK, DEFAULTS, GATE_RADIUS, gateWindow } from '../src/sim.js';
+import { spawn, eye, viewDir, TICK, DEFAULTS, GATE_RADIUS, gateWindow, onGate } from '../src/sim.js';
 import { add, len, dot, norm, flat, cross } from '../src/vec.js';
 
 const idle = { forward: 0, right: 0, jump: false, fire: false }, run = { ...idle, forward: 1 };
@@ -32,7 +32,7 @@ test('running into either portal brings you out of the other, on its surface, on
     if (from === to) continue;
     const w = solo(), [a] = w.players, g = at(from), n = normal(g), side = norm(cross(n, Math.abs(n[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0]));
     a.gates = [g, at(to)];
-    const start = project(add(g, side, 3), 6), up = normal(start);
+    const start = project(add(g, side, GATE_RADIUS + 1), 6), up = normal(start);
     a.s = { ...spawn(), pos: start, up, fwd: norm(flat(add(g, start, -1), up)), vel: [0, 0, 0] };
     let trips = 0;
     for (let i = 0; i < 60 && !trips; i++) {
@@ -43,6 +43,16 @@ test('running into either portal brings you out of the other, on its surface, on
     assert.ok(len(add(a.s.pos, a.gates[1], -1)) < GATE_RADIUS + 0.3);
     assert.ok(Math.abs(field(a.s.pos)) < 0.02); assert.ok(dot(a.s.up, normal(a.s.pos)) > 0.99); assert.ok(Math.abs(dot(a.s.up, a.s.fwd)) < 1e-6);
     assert.ok(!go(w, run, 25).some((e) => e.type === 'travel'), 'does not bounce back');
+  }
+});
+
+test('the way in is the ring as it is drawn, on flat ground, curves and pillars', () => {
+  for (const k of Object.keys(SPOTS)) {
+    const g = at(k), n = normal(g), side = norm(cross(n, Math.abs(n[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0])), top = cross(n, side);
+    for (let a = 0; a < 6.28; a += 0.4) for (const [r, want] of [[0.5, true], [0.93, true], [1.07, false], [1.4, false]]) {
+      const p = project(add(add(g, side, Math.cos(a) * r * GATE_RADIUS), top, Math.sin(a) * r * GATE_RADIUS), 8);
+      assert.equal(onGate(p, g), want, `${k} ${r} ${a}`);
+    }
   }
 });
 
@@ -73,16 +83,16 @@ test('only the player who placed them can use them, both must be placed, and nob
 test('every kind of shot goes in at one of your portals and out of the other, the way the view through it shows', () => {
   for (const from of Object.keys(SPOTS)) for (const to of Object.keys(SPOTS)) for (const k of Object.keys(WEAPONS)) {
     if (from === to || k === 'gate') continue;
-    const w = solo(), [a] = w.players, g = at(from), n = normal(g), side = norm(cross(n, Math.abs(n[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0]));
+    const w = solo(), [a] = w.players, g = at(from), n = normal(g), side = from === 'pillar' ? [0, 1, 0] : norm(cross(n, Math.abs(n[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0])); // from round a pillar you can't see it
     a.gates = [g, at(to)]; a.owned[k] = true; a.ammo[k] = 9; a.weapon = k;
-    const start = project(add(g, side, 2), 6), up = normal(start), name = `${k}, ${from} to ${to}`;
+    const start = project(add(g, side, GATE_RADIUS + 0.7), 6), up = normal(start), name = `${k}, ${from} to ${to}`;
     a.s = { ...spawn(), pos: start, up, fwd: norm(flat(add(g, start, -1), up)) };
     face(a.s, g);
     const aim = viewDir(a.s), want = gateWindow(g, a.gates[1], a.s.fwd)(aim), [shot] = go(w, { ...idle, fire: true }, 1).filter((e) => e.type === 'shot');
     assert.ok(dot(want, normal(a.gates[1])) > 0.2, name);
     if (k === 'grenade') w.grenades[0].vel = aim.map((v) => v * WEAPONS[k].speed); // thrown flat, not lobbed over it
     let out, pos;
-    if (shot.paths) { const { via, to } = shot.paths[0]; assert.ok(via, name); pos = via[1]; out = norm(add(to, pos, -1)); assert.ok(len(add(to, pos, -1)) > 0.5, name); }
+    if (shot.paths) { const { via } = shot.paths[0], to = via?.[2] ?? shot.paths[0].to; /* it may go on through a wall portal */ assert.ok(via, name); pos = via[1]; out = norm(add(to, pos, -1)); assert.ok(len(add(to, pos, -1)) > 0.5, name); }
     else for (let i = 0; i < 60 && !pos; i++) if (go(w, idle, 1).some((e) => e.type === 'warp')) { const [r] = [...w.rockets, ...w.grenades]; pos = r.pos; out = norm(r.vel); assert.ok(Math.abs(len(r.vel) - WEAPONS[k].speed) < 6, name); }
     assert.ok(pos, name); assert.ok(field(pos) > 0, name);
     assert.ok(len(add(pos, a.gates[1], -1)) < GATE_RADIUS + 0.6, name);

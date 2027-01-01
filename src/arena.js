@@ -102,7 +102,7 @@ export function raycast(from, dir, max = 150) {
 
 // A linked pair on the far end walls. The arena looks the same turned half way round its vertical axis,
 // so going through is exactly that turn: x and z flip, and your speed and heading carry on.
-export const PORTAL_RADIUS = 2.2;
+export const PORTAL_RADIUS = 4.4;
 export const PORTALS = [[37.5, 0, 0], [-37.5, 0, 0]];
 export const throughPortal = ([x, y, z]) => [-x, y, -z];
 // A shot flies into the wall, so it comes out of the other portal still heading the way it was aimed, at the same
