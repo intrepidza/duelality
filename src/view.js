@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { arenaGeometry } from './mesh.js';
 import { healthKit, grenade, plasmaBall } from './models.js';
 import { gunsmith, GUN_COLOURS } from './guns.js';
+import { industrialReflections } from './finish.js';
 import { createDeaths, deathBy } from './deaths.js';
 import { gladiator, walk, pose as poseGladiator, arenaReflections } from './gladiators.js';
 import { jet } from './puffs.js';
@@ -15,7 +16,6 @@ import { MAP, CURVE, PADS, PAD_RADIUS, BOOSTS, PORTALS, padPoint, portalPoint, n
 import { add, mul, dot, cross, len, lerp, norm, flat } from './vec.js';
 import { EYE, TICK, eye, feet } from './sim.js';
 import { LOOKS, arenaMaterials } from './looks.js';
-import { weather } from './industrial.js';
 import { trace, ballRadius, isMissile, DROP_STAY, WEAPONS, WEAPON_KEYS } from './game.js';
 
 const PAD = '#ffd23c', BOOST = '#c6ff4a';
@@ -67,7 +67,11 @@ function boostMesh(pad) {
 }
 
 // You, then your opponent, whichever characters you are.
-export const TEAM = [{ paint: '#f3ead6', suit: '#1d4aa3', glow: PAD }, { paint: '#7a3df0', suit: '#2a1f52', glow: '#7dffb0' }];
+/** The colours of each side: you, then your opponent, who glows more so that they stand out from a dark arena. */
+export const TEAM = [
+  { paint: '#9c927b', suit: '#15233f', glow: '#ffa51e', rim: '#7fa6cc', glimmer: 0.3, narrow: 5, haze: ['#ff8a12', 0.4] },
+  { paint: '#402183', suit: '#191428', glow: '#b026ff', rim: '#a020ff', glimmer: 1.1, narrow: 3, haze: ['#9d1cff', 0.75] },
+];
 const HOLD = { machine: [0.2, -0.17, -0.5], rocket: [0.23, -0.22, -0.6], sniper: [0.18, -0.17, -0.5], grenade: [0.2, -0.17, -0.5], shotgun: [0.2, -0.17, -0.5], plasma: [0.21, -0.18, -0.52], gate: [0.2, -0.18, -0.48] }, HELD_SCALE = 0.72, HELD_FOV = 55;
 export const ZOOM = 1.4; // how much bigger everything looks while zoomed in
 const KICK = { machine: 0.025, rocket: 0.13, grenade: 0.09, sniper: 0.16, shotgun: 0.17, plasma: 0.035, gate: 0.05 };
@@ -107,7 +111,7 @@ export function createView(canvas, w0) {
   renderer.autoClear = false;
   const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(75, 1, 0.05, 200);
   const hemis = [], light = () => { const l = new THREE.HemisphereLight('#fff4e0', '#8a6a60', 2.4); hemis.push(l); return l; };
-  const arena = arenaMaterials(LAMPS, GLOWS), shell = new THREE.Mesh(undefined, arena.materials.stripes), bulb = new THREE.MeshBasicMaterial(), bulbs = [], dirt = { value: 0 };
+  const arena = arenaMaterials(LAMPS, GLOWS), shell = new THREE.Mesh(undefined, arena.materials.stripes), bulb = new THREE.MeshBasicMaterial(), bulbs = [];
   scene.add(shell, light());
   for (const l of LAMPS) {
     const m = new THREE.Mesh(new THREE.SphereGeometry(0.55, 24, 16), bulb);
@@ -143,28 +147,21 @@ export function createView(canvas, w0) {
     gates.ripple(id);
     return gateColour(id === me, i);
   }
-  const reflections = arenaReflections(renderer), gun = gunsmith(reflections), fighters = new Map();
+  const reflections = arenaReflections(renderer), room = industrialReflections(renderer), gun = gunsmith(reflections), fighters = new Map();
   const pickups = w0.pickups.map((item) => pickupMesh(item, gun));
   for (const p of pickups) scene.add(p.group);
   const drops = new Map(); // by id
   /** Take away the dropped guns that are not in the list. */
   const tidy = (list) => { for (const [id, d] of drops) if (!list.some((o) => o.id === id)) { scene.remove(d.group); d.rim.material.dispose(); drops.delete(id); } };
-  /** A character in a side's colours, who can get dirty. */
-  function character(look, side) {
-    const body = gladiator(look, TEAM[side], reflections), seen = new Set();
-    body.root.traverse(({ material: m }) => { if (m?.isMeshStandardMaterial && !seen.has(m)) { seen.add(m); weather(m, dirt); } });
-    return body;
-  }
   /** The model for a side and a character, built the first time it is needed. */
   function fighter(side, look) {
     const key = side + look;
     if (!fighters.has(key)) {
-      const body = character(look, side), group = new THREE.Group(), guns = Object.fromEntries(WEAPON_KEYS.map((k) => [k, gun(k)]));
-      shine(side, body);
+      const body = gladiator(look, TEAM[side], room), group = new THREE.Group(), guns = Object.fromEntries(WEAPON_KEYS.map((k) => [k, gun(k)]));
       relight(body.root);
       group.add(body.root);
       body.hands.add(...Object.values(guns));
-      const shadow = new THREE.Mesh(new THREE.CircleGeometry(0.55, 24), new THREE.MeshBasicMaterial({ color: '#1a0f0d', transparent: true, opacity: 0.35, depthWrite: false }));
+      const shadow = new THREE.Mesh(new THREE.CircleGeometry(0.8, 32), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, vertexShader: 'varying vec2 q; void main() { q = uv * 2.0 - 1.0; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }', fragmentShader: 'varying vec2 q; void main() { float d = length(q); gl_FragColor = vec4(0.0, 0.0, 0.0, 0.8 * pow(max(1.0 - d, 0.0), 1.4)); }' })); // soft at the edge, dark under the feet
       const flames = [0, 1].map(() => { const m = jet(0.075, 0.8); m.visible = false; return m; });
       scene.add(group, shadow, ...flames);
       fighters.set(key, { body, group, guns, shadow, flames });
@@ -177,8 +174,8 @@ export function createView(canvas, w0) {
   function leaveBody({ who, by, weapon, drop }, w, me) {
     const p = w.players[who], { s } = p, side = who === me ? 0 : 1, size = s.size, last = stood[who];
     const at = last && len(add(last.eye, eye(s), -1)) < 2 ? last : { eye: eye(s), up: s.up, fwd: s.fwd, pitch: s.pitch };
-    const group = new THREE.Group(), body = character(p.look, side), held = gun(p.weapon), old = fighters.get(side + p.look);
-    shine(side, body); relight(body.root); relight(held);
+    const group = new THREE.Group(), body = gladiator(p.look, TEAM[side], room), held = gun(p.weapon), old = fighters.get(side + p.look);
+    relight(body.root); relight(held);
     group.add(body.root); body.hands.add(held);
     group.position.set(...add(at.eye, at.up, -EYE * size)); group.scale.setScalar(size);
     aim(group, cross(at.fwd, at.up), at.up, mul(at.fwd, -1));
@@ -190,10 +187,6 @@ export function createView(canvas, w0) {
     deaths.add(kind, who, { group, body, gun: held }, { look: p.look, size, up: at.up, fwd: at.fwd, vel: mul(s.vel, Math.min(1, 11 / (speed + 0.01))), push: norm(by === who || len(away) < 0.1 ? mul(at.fwd, -1) : away), blast: kind === 'bits' ? blast : null, kept: !!drop });
   }
   let style = LOOKS.stripes;
-  /** Your opponent's armour and suit shine a little in a dark arena. */
-  function shine(side, body) {
-    body.root.traverse((o) => { if (side && (o.name === 'paint' || o.name === 'suit') && o.material) o.material.emissive.set(TEAM[side].paint).multiplyScalar(style.rival); });
-  }
   // A look with a material of its own is slow on a weak graphics chip. If most pictures take longer than 1/45 s, give up
   // the reflections, then sharpness, a step at a time. Choosing a look starts again from the best.
   const sharp = Math.min(devicePixelRatio, 2), STEPS = [[1, sharp], [0, sharp], [0, Math.min(sharp, 1)], [0, Math.min(sharp, 1) * 0.75]];
@@ -216,10 +209,8 @@ export function createView(canvas, w0) {
     shell.material = arena.materials[key];
     bulb.color.set(style.lamp);
     for (const m of bulbs) m.scale.setScalar(style.bulb ?? 1);
-    dirt.value = style.dirt ?? 0;
     easeTo(0);
     setBright(arena.bright.value);
-    for (const [k, f] of fighters) shine(+k[0], f.body);
   }
   /** Set what shiny things under `root` reflect to the current brightness. */
   function relight(root) {
@@ -370,7 +361,7 @@ export function createView(canvas, w0) {
     for (const f of fighters.values()) { f.group.visible = f.shadow.visible = false; for (const m of f.flames) m.visible = false; }
     for (const id in burning) burning[id] -= dt;
     if (drawn !== MAP) { shape(); marks.clear(); }
-    if (match !== w) { match = w; marks.clear(); deaths.clear(); tidy([]); arrivals.clear(); moves.clear(); stood.length = 0; for (const p of w.players) fighter(p.id === me ? 0 : 1, p.look); }
+    if (match !== w) { match = w; marks.clear(); deaths.clear(); tidy([]); arrivals.clear(); moves.clear(); stood.length = 0; for (const p of w.players) fighter(p.id === me ? 0 : 1, p.look); renderer.compileAsync(scene, camera); } // so the first sight of an opponent doesn't stop the game
     showMoves(w, poses, me, third || aside, dt);
     for (const p of w.players) if (!p.dead) stood[p.id] = poses[p.id];
     arrivals.update(dt);

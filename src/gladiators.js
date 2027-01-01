@@ -2,6 +2,7 @@
 // -z with its feet at y = 0. Their names are CHARACTERS and RETIRED in game.js.
 import * as THREE from 'three';
 import { merge } from './mesh.js';
+import { surface, strip, halo, haloGeometry } from './finish.js';
 
 const PI = Math.PI, V = (x, y, z) => new THREE.Vector3(x, y, z);
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
@@ -44,16 +45,19 @@ function outward(P, a, y) {
 }
 // Every four-sided face gets its own flat shading.
 function gridGeometry(pts, na, ny, closed) {
-  const pos = [], nor = [], index = [];
+  const pos = [], nor = [], face = [], index = [];
   for (let j = 0; j < ny - 1; j++) for (let i = 0; i < na - (closed ? 0 : 1); i++) {
     const k = (i + 1) % na, q = [pts[j * na + i], pts[j * na + k], pts[(j + 1) * na + i], pts[(j + 1) * na + k]], b = pos.length / 3;
     const n = q[3].clone().sub(q[0]).cross(q[1].clone().sub(q[2])).normalize();
     for (const p of q) { pos.push(p.x, p.y, p.z); nor.push(n.x, n.y, n.z); }
+    const w = (q[0].distanceTo(q[1]) + q[2].distanceTo(q[3])) / 2, h = (q[0].distanceTo(q[2]) + q[1].distanceTo(q[3])) / 2;
+    face.push(0, 0, w, h, w, 0, w, h, 0, h, w, h, w, h, w, h); // where each corner is on the face, and the face's size, in metres
     index.push(b, b + 2, b + 1, b + 1, b + 2, b + 3);
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  g.setAttribute('face', new THREE.Float32BufferAttribute(face, 4));
   g.setIndex(index);
   return g;
 }
@@ -175,6 +179,7 @@ function body(spec) {
       const geo = merge(lists[b][k]), n = geo.attributes.normal, tint = [];
       // The arena light is even, so sideways and downward faces are painted a little darker to make the edges read.
       for (let i = 0; i < n.count; i++) { const t = 0.72 + 0.28 * Math.abs(n.getZ(i)) + 0.22 * n.getY(i) - 0.05 * n.getX(i); tint.push(t, t, t); }
+      geo.setAttribute('face', new THREE.Float32BufferAttribute(lists[b][k].flatMap((g) => g.attributes.face ? [...g.attributes.face.array] : Array(g.attributes.position.count).fill([0.008, 0.008, 0.02, 0.02]).flat()), 4));
       geo.setAttribute('color', new THREE.Float32BufferAttribute(tint, 3));
       const mesh = new THREE.Mesh(geo); mesh.name = k; // which material it gets
       bones[b].add(mesh);
@@ -202,6 +207,19 @@ function bracer(B, n, s, { mat = 'steel', y = [-0.235, -0.045], w = 2.3 } = {}) 
 const knuckles = (B, n, s, mat = 'steel') => B.on('hand' + n, 'fist', mat, { a: [s * 1.5, 1.1], y: [-0.085, -0.005], o: 0.004, th: 0.01 });
 function belt(B, mat = 'steel', y = [0.035, 0.095]) { B.on('spine', 'torso', mat, { a: [0, PI], y, o: 0.006, th: 0.014, rim: 0.4 }); }
 
+function pouches(B, k = 1.12) { // on a belt: two at each side and one behind
+  for (const s of [-1, 1]) for (const a of [0.95, 1.6, 2.35]) {
+    const q = B.S.torso(s * a, 0.05), w = a === 1.6 ? 0.085 : 0.065;
+    B.put('spine', 'hide', block(w, 0.08, 0.045, 0.01), [q.x * k, 0.045, q.z * (k + 0.04)], [0, -s * a, 0]); B.put('spine', 'steel', block(0.016, 0.02, 0.05, 0.003), [q.x * k, 0.066, q.z * (k + 0.04)], [0, -s * a, 0]);
+  }
+}
+const strap = (B, b, P, y, o = 0.004) => B.on(b, P, 'hide', { a: [0, PI], y: [y - 0.014, y + 0.014], o, th: 0.009 });
+// Glowing strips: on a shin, a forearm, down the back, and low on the back of the helmet, so you can tell who it is from behind.
+const shinLight = (B, n, o) => B.on('shin' + n, 'shin', 'glow', { a: [0, 0.05], y: [-0.32, -0.14], o, th: 0.005 });
+const armLight = (B, n, s, o, a = 1.2) => B.on('lower' + n, 'lower', 'glow', { a: [s * a, 0.09], y: [-0.19, -0.09], o, th: 0.005 });
+const backLight = (B, o, y = [0.17, 0.45]) => B.on('spine', 'torso', 'glow', { a: [PI, 0.035], y, o, th: 0.006 });
+const tailLights = (B, H, at, y = [-0.34, -0.24]) => { for (const s of [-1, 1]) B.on('head', H, 'glow', { a: [PI - s * 0.42, 0.16], y, o: 0.012, th: 0.006 }, at); };
+
 /* ---------- the five ---------- */
 
 const build = {
@@ -215,8 +233,17 @@ const build = {
       rivets('spine', 'torso', [[s * 0.2, 0.46], [s * 0.2, 0.34], [s * 1.25, 0.34]], 0.038, 0.008);
       for (const y of [0.2, 0.135]) on('spine', 'torso', 'steel', { a: [s * 1.45, 0.72], y: [y - 0.028, y + 0.028], o: 0.01, th: 0.014 });
     }
-    put('spine', 'gold', star(0.062, 0.012), [0, 0.375, -0.212], [0.1, 0, 0]);
-    belt(B, 'dark');
+    {
+      put('spine', 'steel', rod(0.062, 0.022, 0.07), [0, 0.372, -0.204], [PI / 2 + 0.1, 0, 0]); put('spine', 'glow', star(0.04, 0.008), [0, 0.373, -0.216], [0.1, 0, 0]);
+      belt(B, 'hide', [0.03, 0.1]); put('spine', 'steel', block(0.07, 0.06, 0.02), [0, 0.065, -0.158]);
+      for (const s of [-1, 1]) {
+        on('spine', 'torso', 'hide', { a: [s * 0.42, 0.085], y: [0.09, 0.31], o: 0.006, th: 0.01 });
+      }
+      pouches(B);
+      // a spine guard, lit down the middle
+      on('spine', 'torso', 'steel', { a: [PI, 0.2], y: [0.12, 0.5], o: 0.03, th: 0.016, rim: 0.4 });
+      backLight(B, 0.045);
+    }
     // collar roll
     put('spine', 'dark', hoop(0.1, 0.026).rotateX(PI / 2), [0, 0.555, 0.004], [-0.12, 0, 0], [1.18, 1, 1]);
     for (const [n, s] of B.sides) {
@@ -232,9 +259,19 @@ const build = {
       on('thigh' + n, 'thigh', 'steel', { a: [s * 0.35, 1.05], y: (k) => [-0.33 + 0.03 * k * k, -0.09 - 0.03 * k * k], o: 0.008, th: 0.016, rim: 0.5 });
       on('thigh' + n, 'thigh', 'paint', { a: [s * 0.35, 0.3], y: [-0.31, -0.11], o: 0.018, th: 0.01 });
       knee(B, n, 'steel', 1.12); greave(B, n, { stripe: 'paint' }); sabaton(B, n);
+      {
+        const lit = [0, 0, -s * 0.12];
+        on('spine', pad, 'glow', { a: [s * PI / 2, 0.05], y: [0.0, 0.82], o: 0.018, th: 0.008 }, pos, lit);
+        on('spine', pad, 'steel', { a: [s * PI / 2, 2.4], y: [-0.2, -0.06], o: 0.012, th: 0.012, rim: 0.4 }, pos, lit);
+        shinLight(B, n, 0.027); armLight(B, n, s, 0.028);
+        for (const y of [-0.36, -0.06]) strap(B, 'thigh' + n, 'thigh', y);
+        strap(B, 'upper' + n, 'upper', -0.2, 0.002);
+        rivets('thigh' + n, 'thigh', [[s * 0.35 - 0.8, -0.13], [s * 0.35 + 0.8, -0.13], [s * 0.35 - 0.8, -0.29], [s * 0.35 + 0.8, -0.29]], 0.026, 0.007);
+      }
     }
     // helmet: shell, centre stripe, bar cage
     const H = dome(0.122, 0.142, 0.142);
+    tailLights(B, H, [0, 0.005, 0.008]);
     on('head', H, 'paint', { a: [0, PI], y: [0.17, 0.99], o: 0, th: 0.014 }, [0, 0.005, 0.008]);
     on('head', H, 'paint', { a: [PI, 1.98], y: [-0.58, 0.2], o: 0, th: 0.014 }, [0, 0.005, 0.008]);
     on('head', H, 'steel', { a: [0, 0.16], y: [0.2, 0.96], o: 0.012, th: 0.009 }, [0, 0.005, 0.008]);
@@ -258,7 +295,9 @@ const build = {
       on('spine', 'torso', 'steel', { a: [s * 0.62, 0.2], y: [0.18, 0.51], o: 0.03, th: 0.008 });
       on('spine', 'torso', 'steel', { a: [PI - s * 0.62, 0.2], y: [0.18, 0.51], o: 0.024, th: 0.008 });
     }
-    belt(B, 'steel', [0.05, 0.12]); put('spine', 'gold', rod(0.05, 0.02, 0.054), [0, 0.085, -0.145], [PI / 2, 0, 0]); put('spine', 'steel', star(0.034, 0.008), [0, 0.085, -0.156]);
+    for (const s of [-1, 1]) on('spine', 'torso', 'glow', { a: [s * 0.62, 0.035], y: [0.21, 0.48], o: 0.037, th: 0.006 });
+    backLight(B, 0.041, [0.19, 0.46]); pouches(B, 1.14);
+    belt(B, 'hide', [0.04, 0.12]); put('spine', 'gold', rod(0.05, 0.02, 0.054), [0, 0.085, -0.145], [PI / 2, 0, 0]); put('spine', 'steel', star(0.034, 0.008), [0, 0.085, -0.156]);
     put('spine', 'steel', hoop(0.092, 0.018).rotateX(PI / 2), [0, 0.55, 0.004], [-0.1, 0, 0], [1.2, 1, 1]);
     for (const [n, s] of B.sides) {
       for (const [i, y] of [0, -0.052, -0.1].entries()) on('upper' + n, 'upper', i ? 'steel' : 'paint', { a: [s * PI / 2, 2.0 - i * 0.15], y: [y - 0.034, y + (i ? 0.02 : 0.043)], o: 0.024 - i * 0.007, th: 0.012, swell: 0.013 });
@@ -267,10 +306,12 @@ const build = {
       knuckles(B, n, s, 'paint');
       roll('thigh' + n, 'thigh', 'steel', [s * 0.4, 1.15], -0.34, -0.12, 3, 0.016);
       roll('shin' + n, 'shin', 'steel', [0, 1.75], -0.37, -0.085, 4, 0.018, 0.006); on('shin' + n, 'shin', 'paint', { a: [0, 0.32], y: [-0.36, -0.095], o: 0.027, th: 0.009 });
+      shinLight(B, n, 0.045); armLight(B, n, s, 0.049, 1.4); strap(B, 'thigh' + n, 'thigh', -0.37);
       knee(B, n, 'paint'); sabaton(B, n);
     }
     // headgear: three fat ridges over the skull, brow roll, ear domes, chin cup
     const H = dome(0.108, 0.133, 0.128), at = [0, 0.004, 0.006];
+    tailLights(B, H, at);
     on('head', H, 'paint', { a: [0, PI], y: [0.3, 0.98], o: 0, th: 0.012 }, at);
     on('head', H, 'paint', { a: [PI, 1.75], y: [-0.55, 0.32], o: 0, th: 0.012 }, at);
     on('head', H, 'steel', { a: [0, PI], y: [0.2, 0.4], o: 0.004, th: 0.01, swell: 0.012 }, at);
@@ -333,11 +374,14 @@ const build = {
     on('spine', 'torso', 'paint', { a: [PI, 1.15], y: (k) => [0.24 + 0.1 * Math.abs(k), 0.49], o: 0.006, th: 0.012, rim: 0.4 });
     for (let i = 0; i < 4; i++) put('spine', 'steel', block(0.05, 0.036, 0.024), [0, 0.085 + i * 0.045, 0.108 + (i === 3 ? 0.006 : 0)]);
     for (const s of [-1, 1]) on('spine', 'torso', 'steel', { a: [s * 1.45, 0.62], y: (k) => [-0.02 - 0.05 * k * s, 0.085], o: 0.008, th: 0.012, rim: 0.4 });
-    put('spine', 'gold', star(0.03, 0.008), [0, 0.415, -0.158], [-0.1, 0, 0]);
+    for (let i = 0; i < 3; i++) put('spine', 'glow', block(0.03, 0.01, 0.006, 0.002), [0, 0.085 + i * 0.045, 0.122]);
+    backLight(B, 0.028, [0.29, 0.46]); belt(B, 'hide', [0.05, 0.1]); pouches(B, 1.1);
+    put('spine', 'glow', star(0.03, 0.008), [0, 0.415, -0.158], [-0.1, 0, 0]);
     put('spine', 'steel', hoop(0.076, 0.012).rotateX(PI / 2), [0, 0.568, 0.004], [-0.12, 0, 0]);
     // left shoulder: three swept leaves and a fin; right shoulder: a small cap
     const D = dome(0.115, 0.115, 0.12);
     for (let i = 0; i < 3; i++) on('upperL', D, i === 1 ? 'steel' : 'paint', { a: [-PI / 2, 1.9 - i * 0.22], y: (k) => [-0.35 - 0.2 * (1 - k * k), 0.75 - i * 0.12], o: 0.012 - i * 0.004, th: 0.012, rim: 0.4 }, [-0.006 - i * 0.006, 0.012 - i * 0.045, 0], [0, 0, -0.1 - i * 0.05]);
+    on('upperL', D, 'glow', { a: [-PI / 2, 0.05], y: [0.0, 0.62], o: 0.026, th: 0.006 }, [-0.006, 0.012, 0], [0, 0, -0.1]);
     put('upperL', 'steel', blade([[-0.07, 0], [-0.02, 0.07], [0.15, 0.13], [0.1, 0.05], [0.08, 0]]), [-0.075, 0.095, 0], [0, 0, 0.5]);
     on('upperR', 'upper', 'steel', { a: [PI / 2, 1.7], y: [-0.07, 0.045], o: 0.006, th: 0.012, rim: 0.5 });
     for (const [n, s] of B.sides) {
@@ -346,7 +390,7 @@ const build = {
       put('lower' + n, 'steel', blade([[-0.0, -0.21], [0.045, -0.12], [0.1, 0.02], [0.045, -0.02], [0.0, -0.06]], 0.01), [s * 0.012, 0, 0.03]);
       on('thigh' + n, 'thigh', 'paint', { a: [s * 1.1, 0.72], y: (k) => [-0.36 + 0.05 * Math.abs(k), -0.06 - 0.1 * Math.abs(k)], o: 0.006, th: 0.012, rim: 0.4 });
       B.on('shin' + n, dome(0.066, 0.1, 0.07), 'steel', { a: [0, 1.15], y: (k) => [-0.6, 0.62 + 0.25 * (1 - Math.abs(k))], o: 0, th: 0.011 }, [0, 0.012, -0.002]);
-      greave(B, n, { mat: 'paint', y: [-0.37, -0.075], w: 1.35 });
+      greave(B, n, { mat: 'paint', y: [-0.37, -0.075], w: 1.35 }); shinLight(B, n, 0.026); armLight(B, n, s, 0.027); strap(B, 'thigh' + n, 'thigh', -0.39);
       put('shin' + n, 'steel', blade([[0.05, -0.36], [0.075, -0.2], [0.17, 0.01], [0.09, -0.04], [0.05, -0.1]]), [0, 0, 0.004]);
       on('shin' + n, 'shin', 'steel', { a: [PI, 0.7], y: [-0.36, -0.09], o: 0.004, th: 0.011 }); on('foot' + n, dome(0.06, 0.075, 0.09), 'steel', { a: [0, 1.3], y: [0.04, 0.85], o: 0, th: 0.01 }, [0, -0.055, -0.085]);
     }
@@ -354,6 +398,7 @@ const build = {
     const H = surf([[-0.075, 0.075, 0.092, 0.02], [0.045, 0.102, 0.134, 0.014], [0.132, 0.05, 0.09, 0.045], [0.142, 0.004, 0.006, 0.05]]);
     on('head', H, 'paint', { a: [0, PI], y: [0.042, 0.141], o: 0, th: 0.01 });
     on('head', H, 'paint', { a: [PI, 1.75], y: [-0.074, 0.05], o: 0, th: 0.01 });
+    tailLights(B, H, undefined, [-0.045, -0.025]);
     on('head', H, 'glow', { a: [0, 1.42], y: (k) => [-0.026 + 0.02 * k * k, 0.044], o: -0.004, th: 0.007 });
     put('head', 'steel', blade([[-0.1, 0.105], [-0.03, 0.155], [0.09, 0.165], [0.24, 0.12], [0.14, 0.075], [0.03, 0.1]]));
     for (const s of [-1, 1]) { put('head', 'steel', blade([[-0.06, -0.012], [0.02, 0.025], [0.2, 0.05], [0.12, -0.015], [0.02, -0.05]], 0.01), [s * 0.108, 0.005, 0], [0, s * 0.12, 0]);
@@ -372,7 +417,7 @@ const build = {
       for (const y of [0.2, 0.32]) on('spine', 'torso', 'gold', { a: [s * PI / 2, 0.2], y: [y - 0.014, y + 0.014], o: 0.018, th: 0.01 });
     }
     // painted sash of stripes, shoulder to hip
-    for (const d of [-0.055, 0, 0.055]) on('spine', 'torso', 'paint', { a: [0, 0.95], y: (k) => [0.315 - 0.13 * k + d - 0.018, 0.315 - 0.13 * k + d + 0.018], o: 0.017, th: 0.008, edge: 0.004 });
+    for (const d of [-0.055, 0, 0.055]) on('spine', 'torso', d ? 'paint' : 'glow', { a: [0, 0.95], y: (k) => [0.315 - 0.13 * k + d - 0.018, 0.315 - 0.13 * k + d + 0.018], o: 0.017, th: 0.008, edge: 0.004 });
     // title belt
     on('spine', 'torso', 'dark', { a: [0, PI], y: [0.035, 0.105], o: 0.008, th: 0.012 });
     put('spine', 'gold', rod(0.078, 0.018, 0.084), [0, 0.07, -0.15], [PI / 2, PI / 8, 0]); put('spine', 'steel', star(0.056, 0.01), [0, 0.07, -0.162]);
@@ -386,17 +431,21 @@ const build = {
     for (let i = 0; i < 5; i++) on('lowerR', 'lower', i % 2 ? 'paint' : 'steel', { a: [PI / 2, 2.15], y: [-0.075 - i * 0.04, -0.025 - i * 0.04], o: 0.013 - i * 0.001, th: 0.01, swell: 0.004 });
     const D = dome(0.13, 0.12, 0.135), pr = [B.sx + 0.03, 0.475, 0];
     on('spine', D, 'steel', { a: [PI / 2, PI], y: [-0.12, 0.98], o: 0, th: 0.014, rim: 0.7 }, pr, [0, 0, -0.25]);
-    on('spine', D, 'gold', { a: [PI / 2, 0.12], y: [-0.05, 0.9], o: 0.01, th: 0.01 }, pr, [0, 0, -0.25]);
+    on('spine', D, 'gold', { a: [PI / 2, 0.12], y: [-0.05, 0.9], o: 0.01, th: 0.01 }, pr, [0, 0, -0.25]); on('spine', D, 'glow', { a: [PI / 2, 0.045], y: [0, 0.82], o: 0.02, th: 0.007 }, pr, [0, 0, -0.25]);
+    backLight(B, 0.026, [0.17, 0.47]);
     // guard plate standing up beside the neck
     put('spine', 'steel', plate(surf([[0, 0.12, 0.15], [0.16, 0.13, 0.16]]), { a: [PI / 2, 0.75], y: (k) => [0, 0.125 - 0.05 * k * k], o: 0, th: 0.012, rim: 0.6 }), [0.07, 0.535, 0], [0, 0, -0.1]);
     on('upperL', 'upper', 'steel', { a: [-PI / 2, 1.75], y: [-0.08, 0.045], o: 0.012, th: 0.013, rim: 0.6 }); on('upperL', 'upper', 'paint', { a: [-PI / 2, 1.5], y: [-0.115, -0.065], o: 0.008, th: 0.01 });
     bracer(B, 'L', -1, { mat: 'steel' }); on('lowerL', 'lower', 'gold', { a: [-1.2, 0.35], y: [-0.215, -0.065], o: 0.018, th: 0.008 });
     for (const [n, s] of B.sides) {
       knuckles(B, n, s); knee(B, n, 'gold', 1.02); greave(B, n, { mat: 'steel', y: [-0.37, -0.07], w: 1.9, stripe: 'paint' }); sabaton(B, n);
+      shinLight(B, n, 0.027); armLight(B, n, s, 0.028);
       on('thigh' + n, 'thigh', 'dark', { a: [0, PI], y: [-0.38, -0.35], o: 0, th: 0.008 });
+      strap(B, 'thigh' + n, 'thigh', -0.3, 0.002);
     }
     // helmet: dome, brow, cheek guards, tall crest of steel plates
     const H = dome(0.112, 0.138, 0.132), at = [0, 0.002, 0.004];
+    tailLights(B, H, at);
     on('head', H, 'steel', { a: [0, PI], y: [0.2, 0.98], o: 0, th: 0.013 }, at);
     on('head', H, 'steel', { a: [PI, 1.7], y: [-0.55, 0.23], o: 0, th: 0.013 }, at);
     on('head', H, 'gold', { a: [0, 1.7], y: (k) => [0.15 + 0.05 * Math.abs(k), 0.3], o: 0.008, th: 0.014 }, at);
@@ -410,15 +459,22 @@ const build = {
   },
 };
 
-const LOOK = { gridiron: ['#a8adb5', '#e2ae8c'], pugil: ['#b9bec6', '#6b4128'], cannonball: ['#80858d', '#a56a47'], slipstream: ['#c3c8cf', '#d39a76'], centurion: ['#b4b6b8', '#8a5636'] }; // steel, skin
+const SKIN = { gridiron: '#e2ae8c', pugil: '#6b4128', cannonball: '#a56a47', slipstream: '#d39a76', centurion: '#8a5636' };
 const models = {}; // each character's geometry is built once and shared
 
-/** One character, ready to pose. colours: { paint, suit, glow }. envMap is the light around them. */
+// Adds the haze around the strips to a finished body.
+function lit(root) {
+  const strips = [];
+  root.traverse((o) => { if (o.isMesh && o.name === 'glow') strips.push(o); });
+  for (const o of strips) { const m = new THREE.Mesh(haloGeometry(o.geometry)); m.name = 'halo'; m.renderOrder = 5; o.parent.add(m); }
+  return root;
+}
+/** One character, ready to pose. colours: { paint, suit, glow, rim, glimmer, narrow, haze }: haze is the colour and strength of the air around glowing strips, rim is the light along their outline, glimmer
+ *  how strong it is, and a lower narrow makes it wider. envMap is the light around them. */
 export function gladiator(key, colours, envMap) {
-  // Matte all over. The surroundings only shade the armour softly, so its shape still shows.
-  const [steel, skin] = LOOK[key], matte = (color) => new THREE.MeshStandardMaterial({ color, metalness: 0, roughness: 1, envMap, envMapIntensity: 0.35, vertexColors: true, side: THREE.DoubleSide });
-  const mats = { steel: matte(new THREE.Color(steel).multiplyScalar(0.5)), paint: matte(colours.paint), gold: matte('#c08a2e'), dark: matte('#26272c'), suit: matte(colours.suit), skin: matte(skin), glow: new THREE.MeshBasicMaterial({ color: colours.glow, side: THREE.DoubleSide }) };
-  const root = (models[key] ??= build[key]().finish()).clone(), bones = {};
+  const { rim, glimmer, narrow } = colours, real = (kind, colour, shine = 1, soft = 1) => surface(kind, colour, rim, envMap, { shine, narrow, glimmer: glimmer * soft });
+  const mats = { steel: real('steel', '#62676f'), paint: real('paint', colours.paint), gold: real('steel', '#b98a3c'), dark: real('hide', '#26272b', 0.8), hide: real('hide', '#3a261a', 0.8), suit: real('suit', colours.suit, 0.9), skin: real('skin', SKIN[key], 0.8, 0.5), glow: strip(colours.glow), halo: halo(...colours.haze) };
+  const root = (models[key] ??= lit(build[key]().finish())).clone(), bones = {};
   root.traverse((o) => { if (o.isMesh) o.material = mats[o.name]; else if (o.name) bones[o.name] = o; });
   const hands = new THREE.Group();
   bones.spine.add(hands);

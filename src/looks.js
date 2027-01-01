@@ -13,25 +13,24 @@ const STRIPES = `
       glow = vec3(1.0, 0.93, 0.75) * band(P.y, 0.0, 0.14); gloss = 0.22;`;
 
 // floor, wall, roof: the three surface colours. fog, lamp, amb, lit: how the air and lamps look.
-// rival: how much an opponent's colours shine by themselves, so they stand out from a dark arena.
 // dial: the floor and roof on the on-screen dial.
-// Optional: figures, how strongly players, guns and pickups are lit; dirt, how grimy the players are; bulb, the size of
+// Optional: figures, how strongly players, guns and pickups are lit; bulb, the size of
 // the lamps; material, a whole material in place of glsl.
 export const LOOKS = {
   stripes: {
-    name: 'Sunset stripes', dial: ['#ff7a52', '#3fc0c8'], rival: 0, floor: '#d9452b', wall: '#f7dfae', roof: '#14727f', fog: '#4a2b2c', lamp: '#fff1d0', amb: 0.46, lit: 0.8,
+    name: 'Sunset stripes', dial: ['#ff7a52', '#3fc0c8'], floor: '#d9452b', wall: '#f7dfae', roof: '#14727f', fog: '#4a2b2c', lamp: '#fff1d0', amb: 0.46, lit: 0.8,
     glsl: STRIPES,
   },
   meadow: {
-    name: 'Meadow stripes', dial: ['#5fce61', '#7d9dff'], rival: 0, floor: '#3a9a3c', wall: '#f7dfae', roof: '#2a4fb8', fog: '#4a2b2c', lamp: '#fff1d0', amb: 0.46, lit: 0.8,
+    name: 'Meadow stripes', dial: ['#5fce61', '#7d9dff'], floor: '#3a9a3c', wall: '#f7dfae', roof: '#2a4fb8', fog: '#4a2b2c', lamp: '#fff1d0', amb: 0.46, lit: 0.8,
     glsl: STRIPES,
   },
   lagoon: {
-    name: 'Lagoon stripes', dial: ['#5fce61', '#3fc0c8'], rival: 0, floor: '#3a9a3c', wall: '#f7dfae', roof: '#14727f', fog: '#4a2b2c', lamp: '#fff1d0', amb: 0.46, lit: 0.8,
+    name: 'Lagoon stripes', dial: ['#5fce61', '#3fc0c8'], floor: '#3a9a3c', wall: '#f7dfae', roof: '#14727f', fog: '#4a2b2c', lamp: '#fff1d0', amb: 0.46, lit: 0.8,
     glsl: STRIPES,
   },
   night: {
-    name: 'Night grid', dial: ['#ff7a52', '#3fc0c8'], rival: 0.5, floor: '#ff4326', wall: '#c9d2ff', roof: '#12c4f5', fog: '#07080f', lamp: '#dfe6ff', amb: 0.5, lit: 0.7,
+    name: 'Night grid', dial: ['#ff7a52', '#3fc0c8'], floor: '#ff4326', wall: '#c9d2ff', roof: '#12c4f5', fog: '#07080f', lamp: '#dfe6ff', amb: 0.5, lit: 0.7,
     glsl: `
       float k = smoothstep(0.35, 0.92, D / FLAT);
       vec3 hue = mix(wallC, tone, k);
@@ -41,8 +40,8 @@ export const LOOKS = {
       glow += vec3(1.0) * band(P.y, 0.0, 0.07) + hue * band(P.y, 0.0, 0.4) * 0.12; gloss = 0.07;`,
   },
   industrial: {
-    name: 'Industrial', dial: ['#ff7a52', '#3fc0c8'], rival: 0.35, floor: '#8a3a2c', wall: '#8b93a0', roof: '#1f6f86', lamp: '#eaf4ff',
-    figures: 0.6, dirt: 1, bulb: 0.55, material: industrialMaterial,
+    name: 'Industrial', dial: ['#ff7a52', '#3fc0c8'], floor: '#8a3a2c', wall: '#8b93a0', roof: '#1f6f86', lamp: '#eaf4ff',
+    figures: 0.6, bulb: 0.55, material: industrialMaterial,
   },
 };
 

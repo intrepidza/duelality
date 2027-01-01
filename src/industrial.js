@@ -22,26 +22,14 @@ function noiseTexture() {
   return t;
 }
 const grain = { value: null };
-const NOISE = `
+export const grainTexture = () => { grain.value ??= noiseTexture(); return grain; };
+export const NOISE = `
   float noise(vec3 p) {
     vec3 i = floor(p), f = p - i; f = f * f * (3.0 - 2.0 * f);
     vec2 two = texture2D(grain, (i.xy + vec2(37.0, 239.0) * i.z + f.xy + 0.5) / 256.0).yx;
     return mix(two.x, two.y, f.z);
   }
   float fbm(vec3 p) { return (noise(p) * 0.5 + noise(p * 2.03 + 1.7) * 0.25 + noise(p * 4.1 + 5.3) * 0.125) / 0.875; }`;
-
-/** Let a material get dirty: `dirt` is a shared uniform, 0 for clean. The pattern is fixed to each part of the body. */
-export function weather(material, dirt) {
-  grain.value ??= noiseTexture();
-  material.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, { grain, dirt });
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 spot;').replace('#include <begin_vertex>', '#include <begin_vertex>\nspot = position;');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 spot; uniform sampler2D grain; uniform float dirt;${NOISE}`)
-      .replace('#include <color_fragment>', `#include <color_fragment>
-        float smear = smoothstep(0.42, 0.68, fbm(spot * 9.0)), chips = smoothstep(0.66, 0.7, noise(spot * 42.0));
-        diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 0.3 + vec3(0.012, 0.01, 0.008), dirt * max(smear * 0.75, chips * 0.6));`);
-  };
-}
 
 /** shared: uniforms every look has (glows, bright), curve, the radius of the map's curves, and rich, 0 to leave out the reflections. */
 export function industrialMaterial(lampSpots, { glows, bright, curve, rich }) {
