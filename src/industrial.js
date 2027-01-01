@@ -145,7 +145,7 @@ export function industrialMaterial(lampSpots, { glows, bright, curve, rich }) {
           vec3 o = spots[i].xyz - cameraPosition; float k = dot(o, -v), h = sqrt(max(dot(o, o) - k * k, 0.0) + 0.25);
           c += hues[i] * 0.007 * (atan((far - k) / h) + atan(k / h)) / h;
         }
-        c *= bright * 1.2; // as light at the slider's normal 80% as it was drawn to be
+        c *= bright * 1.2; // as light at 80% on the slider as it was drawn to be
         c = c * (2.51 * c + 0.03) / (c * (2.43 * c + 0.59) + 0.14);
         gl_FragColor = vec4(clamp(c, 0.0, 1.0), 1.0);
         #include <colorspace_fragment>
