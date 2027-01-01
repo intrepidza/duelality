@@ -22,7 +22,8 @@ function noiseTexture() {
   return t;
 }
 const grain = { value: null };
-const NOISE = `
+export const grainTexture = () => { grain.value ??= noiseTexture(); return grain; };
+export const NOISE = `
   float noise(vec3 p) {
     vec3 i = floor(p), f = p - i; f = f * f * (3.0 - 2.0 * f);
     vec2 two = texture2D(grain, (i.xy + vec2(37.0, 239.0) * i.z + f.xy + 0.5) / 256.0).yx;

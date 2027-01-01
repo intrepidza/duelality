@@ -2,6 +2,7 @@
 // -z with its feet at y = 0. Their names are CHARACTERS and RETIRED in game.js.
 import * as THREE from 'three';
 import { merge } from './mesh.js';
+import { surface, strip } from './finish.js';
 
 const PI = Math.PI, V = (x, y, z) => new THREE.Vector3(x, y, z);
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
@@ -44,16 +45,19 @@ function outward(P, a, y) {
 }
 // Every four-sided face gets its own flat shading.
 function gridGeometry(pts, na, ny, closed) {
-  const pos = [], nor = [], index = [];
+  const pos = [], nor = [], face = [], index = [];
   for (let j = 0; j < ny - 1; j++) for (let i = 0; i < na - (closed ? 0 : 1); i++) {
     const k = (i + 1) % na, q = [pts[j * na + i], pts[j * na + k], pts[(j + 1) * na + i], pts[(j + 1) * na + k]], b = pos.length / 3;
     const n = q[3].clone().sub(q[0]).cross(q[1].clone().sub(q[2])).normalize();
     for (const p of q) { pos.push(p.x, p.y, p.z); nor.push(n.x, n.y, n.z); }
+    const w = (q[0].distanceTo(q[1]) + q[2].distanceTo(q[3])) / 2, h = (q[0].distanceTo(q[2]) + q[1].distanceTo(q[3])) / 2;
+    face.push(0, 0, w, h, w, 0, w, h, 0, h, w, h, w, h, w, h); // where each corner is on the face, and the face's size, in metres
     index.push(b, b + 2, b + 1, b + 1, b + 2, b + 3);
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  g.setAttribute('face', new THREE.Float32BufferAttribute(face, 4));
   g.setIndex(index);
   return g;
 }
@@ -175,6 +179,7 @@ function body(spec) {
       const geo = merge(lists[b][k]), n = geo.attributes.normal, tint = [];
       // The arena light is even, so sideways and downward faces are painted a little darker to make the edges read.
       for (let i = 0; i < n.count; i++) { const t = 0.72 + 0.28 * Math.abs(n.getZ(i)) + 0.22 * n.getY(i) - 0.05 * n.getX(i); tint.push(t, t, t); }
+      geo.setAttribute('face', new THREE.Float32BufferAttribute(lists[b][k].flatMap((g) => g.attributes.face ? [...g.attributes.face.array] : Array(g.attributes.position.count).fill([0.008, 0.008, 0.02, 0.02]).flat()), 4));
       geo.setAttribute('color', new THREE.Float32BufferAttribute(tint, 3));
       const mesh = new THREE.Mesh(geo); mesh.name = k; // which material it gets
       bones[b].add(mesh);
@@ -206,7 +211,7 @@ function belt(B, mat = 'steel', y = [0.035, 0.095]) { B.on('spine', 'torso', mat
 
 const build = {
   // American-football shoulder pads and caged helmet, recast in plate steel.
-  gridiron() {
+  gridiron(fine) {
     const B = body({ chest: 1.16, waist: 1.1, arm: 1.2, leg: 1.12, wear: { torso: 'suit', thigh: 'suit' } }), { on, put, rivets } = B;
     // chest shell with a deep V hem, plus a split down the breastbone
     for (const s of [-1, 1]) {
@@ -215,8 +220,17 @@ const build = {
       rivets('spine', 'torso', [[s * 0.2, 0.46], [s * 0.2, 0.34], [s * 1.25, 0.34]], 0.038, 0.008);
       for (const y of [0.2, 0.135]) on('spine', 'torso', 'steel', { a: [s * 1.45, 0.72], y: [y - 0.028, y + 0.028], o: 0.01, th: 0.014 });
     }
-    put('spine', 'gold', star(0.062, 0.012), [0, 0.375, -0.212], [0.1, 0, 0]);
-    belt(B, 'dark');
+    if (fine) {
+      put('spine', 'steel', rod(0.062, 0.022, 0.07), [0, 0.372, -0.204], [PI / 2 + 0.1, 0, 0]); put('spine', 'glow', star(0.04, 0.008), [0, 0.373, -0.216], [0.1, 0, 0]);
+      belt(B, 'hide', [0.03, 0.1]); put('spine', 'steel', block(0.07, 0.06, 0.02), [0, 0.065, -0.158]);
+      for (const s of [-1, 1]) {
+        on('spine', 'torso', 'hide', { a: [s * 0.42, 0.085], y: [0.09, 0.31], o: 0.006, th: 0.01 });
+        for (const a of [0.95, 1.6, 2.35]) { const q = B.S.torso(s * a, 0.05), w = a === 1.6 ? 0.085 : 0.065; put('spine', 'hide', block(w, 0.08, 0.045, 0.01), [q.x * 1.12, 0.045, q.z * 1.16], [0, -s * a, 0]); put('spine', 'steel', block(0.016, 0.02, 0.05, 0.003), [q.x * 1.12, 0.066, q.z * 1.16], [0, -s * a, 0]); }
+      }
+      // a spine guard, lit down the middle
+      on('spine', 'torso', 'steel', { a: [PI, 0.2], y: [0.12, 0.5], o: 0.03, th: 0.016, rim: 0.4 });
+      on('spine', 'torso', 'glow', { a: [PI, 0.035], y: [0.17, 0.45], o: 0.045, th: 0.006 });
+    } else { put('spine', 'gold', star(0.062, 0.012), [0, 0.375, -0.212], [0.1, 0, 0]); belt(B, 'dark'); }
     // collar roll
     put('spine', 'dark', hoop(0.1, 0.026).rotateX(PI / 2), [0, 0.555, 0.004], [-0.12, 0, 0], [1.18, 1, 1]);
     for (const [n, s] of B.sides) {
@@ -232,6 +246,20 @@ const build = {
       on('thigh' + n, 'thigh', 'steel', { a: [s * 0.35, 1.05], y: (k) => [-0.33 + 0.03 * k * k, -0.09 - 0.03 * k * k], o: 0.008, th: 0.016, rim: 0.5 });
       on('thigh' + n, 'thigh', 'paint', { a: [s * 0.35, 0.3], y: [-0.31, -0.11], o: 0.018, th: 0.01 });
       knee(B, n, 'steel', 1.12); greave(B, n, { stripe: 'paint' }); sabaton(B, n);
+      if (fine) {
+        const lit = [0, 0, -s * 0.12];
+        on('spine', pad, 'glow', { a: [s * PI / 2, 0.05], y: [0.0, 0.82], o: 0.018, th: 0.008 }, pos, lit);
+        on('spine', pad, 'steel', { a: [s * PI / 2, 2.4], y: [-0.2, -0.06], o: 0.012, th: 0.012, rim: 0.4 }, pos, lit);
+        on('shin' + n, 'shin', 'glow', { a: [0, 0.05], y: [-0.32, -0.14], o: 0.027, th: 0.005 });
+        on('lower' + n, 'lower', 'glow', { a: [s * 1.2, 0.09], y: [-0.19, -0.09], o: 0.028, th: 0.005 });
+        for (const y of [-0.36, -0.06]) on('thigh' + n, 'thigh', 'hide', { a: [0, PI], y: [y - 0.013, y + 0.013], o: 0.004, th: 0.009 });
+        on('upper' + n, 'upper', 'hide', { a: [0, PI], y: [-0.215, -0.185], o: 0.002, th: 0.009 });
+        rivets('thigh' + n, 'thigh', [[s * 0.35 - 0.8, -0.13], [s * 0.35 + 0.8, -0.13], [s * 0.35 - 0.8, -0.29], [s * 0.35 + 0.8, -0.29]], 0.026, 0.007);
+      }
+    }
+    if (fine) { // lights at the back of the helmet, so you can tell who it is from behind
+      const H = dome(0.122, 0.142, 0.142);
+      for (const s of [-1, 1]) on('head', H, 'glow', { a: [PI - s * 0.42, 0.16], y: [-0.34, -0.24], o: 0.012, th: 0.006 }, [0, 0.005, 0.008]);
     }
     // helmet: shell, centre stripe, bar cage
     const H = dome(0.122, 0.142, 0.142);
@@ -414,11 +442,17 @@ const LOOK = { gridiron: ['#a8adb5', '#e2ae8c'], pugil: ['#b9bec6', '#6b4128'], 
 const models = {}; // each character's geometry is built once and shared
 
 /** One character, ready to pose. colours: { paint, suit, glow }. envMap is the light around them. */
-export function gladiator(key, colours, envMap) {
+export function gladiator(key, colours, envMap, fine = false) {
   // Matte all over. The surroundings only shade the armour softly, so its shape still shows.
   const [steel, skin] = LOOK[key], matte = (color) => new THREE.MeshStandardMaterial({ color, metalness: 0, roughness: 1, envMap, envMapIntensity: 0.35, vertexColors: true, side: THREE.DoubleSide });
   const mats = { steel: matte(new THREE.Color(steel).multiplyScalar(0.5)), paint: matte(colours.paint), gold: matte('#c08a2e'), dark: matte('#26272c'), suit: matte(colours.suit), skin: matte(skin), glow: new THREE.MeshBasicMaterial({ color: colours.glow, side: THREE.DoubleSide }) };
-  const root = (models[key] ??= build[key]().finish()).clone(), bones = {};
+  mats.hide = mats.dark;
+  if (fine) {
+    const real = (kind, colour, more) => surface(kind, colour, colours.rim, envMap, more);
+    for (const k in mats) if (mats[k].isMeshStandardMaterial) mats[k].dispose();
+    Object.assign(mats, { steel: real('steel', '#62676f'), paint: real('paint', colours.paint), gold: real('steel', '#b98a3c'), dark: real('hide', '#26272b', { shine: 0.8 }), hide: real('hide', '#3a261a', { shine: 0.8 }), suit: real('suit', colours.suit, { shine: 0.9 }), skin: real('skin', skin, { shine: 0.8, glimmer: 0.15 }), glow: strip(colours.glow) });
+  }
+  const shape = key + (fine ? '+' : ''), root = (models[shape] ??= build[key](fine).finish()).clone(), bones = {};
   root.traverse((o) => { if (o.isMesh) o.material = mats[o.name]; else if (o.name) bones[o.name] = o; });
   const hands = new THREE.Group();
   bones.spine.add(hands);

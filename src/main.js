@@ -89,7 +89,7 @@ function begin() {
   entering = true;
 }
 newMatch();
-const view = createView(canvas, w);
+const view = createView(canvas, w, { fine: new URLSearchParams(location.search).has('fine') });
 
 // How the arena looks. Yours alone: a friend online picks their own.
 $('looks').innerHTML = Object.entries(LOOKS).map(([k, l]) => `<label for="l-${k}"><input type="radio" name="look" id="l-${k}" value="${k}"><i style="background:linear-gradient(90deg,${l.floor} 33%,${l.wall} 33% 67%,${l.roof} 67%)"></i>${l.name}</label>`).join('');
