@@ -6,7 +6,7 @@ import { surfaceNet } from './surface.js';
 import { DEFAULTS, runSpeed } from './sim.js';
 
 export function buildNav() {
-  const { pos, nor, index } = surfaceNet(1.6);
+  const { pos, nor, index } = surfaceNet(1.4); // at 1.6 the lowest layer of cells falls outside the net, and parts of the floor are cut off
   const nodes = [], links = [];
   for (let i = 0; i < pos.length; i += 3) { nodes.push([pos[i], pos[i + 1], pos[i + 2]]); links.push(new Map()); }
   const gap = (a, b) => len(add(a, b, -1));

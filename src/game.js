@@ -3,7 +3,7 @@
 // Online, the player who joined runs this too, to show their own moves before the host confirms them. Their copy
 // sets w.me, which makes it a guess: it moves and pushes that one player, but never decides damage or pickups.
 import { add, mul, dot, len, cross, norm, flat } from './vec.js';
-import { field, normal, project, raycast, surfacePoint, atPortal, portalExit, padPoint, portalPoint, PADS, PAD_RADIUS, BOOSTS, PORTALS, PORTAL_RADIUS, PICKUPS, SPAWNS } from './arena.js';
+import { MAP, field, normal, project, raycast, surfacePoint, atPortal, portalExit, padPoint, portalPoint, PADS, PAD_RADIUS, BOOSTS, PORTALS, PORTAL_RADIUS, PICKUPS, SPAWNS } from './arena.js';
 import { spawn, step, look, eye, feet, viewDir, knock, DEFAULTS, CENTRE, GATE_RADIUS, gateWindow } from './sim.js';
 
 // refire in seconds, spread in radians, damage per bullet or pellet
@@ -77,7 +77,7 @@ export function dress(w, wants) {
 /** The seed also picks a character for each player who has not chosen one in `wants`, never the same one for both. */
 export function createGame(names, seed = 1, wants = []) {
   const n = CHARACTERS.length, first = seed % n, skip = 1 + (Math.floor(seed / n) % (n - 1));
-  const w = { time: 0, seed, rockets: [], grenades: [], drops: [], dropped: 0, events: [], players: [], pickups: PICKUPS.map((p) => ({ ...p, pos: surfacePoint(p), wait: 0 })) };
+  const w = { map: MAP, time: 0, seed, rockets: [], grenades: [], drops: [], dropped: 0, events: [], players: [], pickups: PICKUPS.map((p) => ({ ...p, pos: surfacePoint(p), wait: 0 })) };
   names.forEach((name, id) => w.players.push({ id, name, look: CHARACTERS[(first + id * skip) % n], frags: 0, deaths: 0, shots: 0, gates: [null, null], s: spawn(SPAWNS[id ? 5 : 0]), ...loadout() }));
   dress(w, wants);
   return w;

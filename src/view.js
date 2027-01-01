@@ -11,7 +11,7 @@ import { createArrivals } from './arrivals.js';
 import { createMarks } from './marks.js';
 import { createPortal, PORTAL } from './portal.js';
 import { createGates, gateColour } from './gates.js';
-import { PADS, PAD_RADIUS, BOOSTS, PORTALS, padPoint, portalPoint, normal, field, project } from './arena.js';
+import { MAP, PADS, PAD_RADIUS, BOOSTS, PORTALS, padPoint, portalPoint, normal, field, project } from './arena.js';
 import { add, mul, dot, cross, len, lerp, norm, flat } from './vec.js';
 import { EYE, TICK, eye, feet } from './sim.js';
 import { LOOKS, arenaMaterials } from './looks.js';
@@ -106,7 +106,7 @@ export function createView(canvas, w0) {
   renderer.autoClear = false;
   const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(75, 1, 0.05, 200);
   const hemis = [], light = () => { const l = new THREE.HemisphereLight('#fff4e0', '#8a6a60', 2.4); hemis.push(l); return l; };
-  const arena = arenaMaterials(LAMPS, GLOWS), shell = new THREE.Mesh(arenaGeometry(), arena.materials.stripes), bulb = new THREE.MeshBasicMaterial();
+  const arena = arenaMaterials(LAMPS, GLOWS), shell = new THREE.Mesh(undefined, arena.materials.stripes), bulb = new THREE.MeshBasicMaterial();
   scene.add(shell, light());
   for (const l of LAMPS) {
     const m = new THREE.Mesh(new THREE.SphereGeometry(0.55, 24, 16), bulb);
@@ -117,8 +117,18 @@ export function createView(canvas, w0) {
   for (const p of pads) scene.add(p.group, p.mark);
   const boosts = BOOSTS.map(boostMesh);
   for (const b of boosts) scene.add(b.group);
-  const clock = { value: 0 }, portals = PORTALS.map((_, i) => createPortal(i, clock));
-  for (const p of portals) scene.add(p.group);
+  const clock = { value: 0 }, shapes = {}; // what is moulded to each map, made when first needed
+  let portals = [], drawn = null;
+  /** Put up the walls and portals of the map being played. */
+  function shape() {
+    drawn = MAP;
+    shapes[MAP] ??= { walls: arenaGeometry(), portals: PORTALS.map((_, i) => createPortal(i, clock)) };
+    for (const p of portals) scene.remove(p.group);
+    shell.geometry = shapes[MAP].walls;
+    ({ portals } = shapes[MAP]);
+    for (const p of portals) scene.add(p.group);
+  }
+  shape();
   const gates = createGates(scene, clock), marks = createMarks(scene);
   let match = null;
   /** Set off a wave on the wall portal nearest p. */
@@ -330,6 +340,7 @@ export function createView(canvas, w0) {
     runSpins(dt);
     for (const f of fighters.values()) { f.group.visible = f.shadow.visible = false; for (const m of f.flames) m.visible = false; }
     for (const id in burning) burning[id] -= dt;
+    if (drawn !== MAP) { shape(); marks.clear(); }
     if (match !== w) { match = w; marks.clear(); deaths.clear(); tidy([]); arrivals.clear(); moves.clear(); stood.length = 0; for (const p of w.players) fighter(p.id === me ? 0 : 1, p.look); }
     showMoves(w, poses, me, third || aside, dt);
     for (const p of w.players) if (!p.dead) stood[p.id] = poses[p.id];

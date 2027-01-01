@@ -3,10 +3,11 @@
 // then corrects itself whenever the host's version arrives. Messages may be lost, late or out of order.
 import { createGame, stepGame, WEAPON_KEYS, CHARACTERS } from './game.js';
 import { stepMatch } from './match.js';
+import { MAP, setMap } from './arena.js';
 import { eye, TICK, EYE, CENTRE } from './sim.js';
 import { add, len, lerp, norm, flat } from './vec.js';
 
-export const PROTOCOL = 22; // raise when messages change, so two different versions refuse to play
+export const PROTOCOL = 23; // raise when messages change, so two different versions refuse to play
 const SNAPSHOT_EVERY = 3; // ticks
 const RESEND = 14; // recent commands repeated in every message, to ride out losses
 const REMEMBER = 50; // ticks of history the host can look back through for a guest's shot
@@ -65,7 +66,7 @@ export function createHost(w, match, send) {
       for (const e of out) events.push([++eventId, e]);
       if (events.length > 80) events = events.slice(-80);
       if (tick % SNAPSHOT_EVERY === 0) send(encode({
-        k: 's', m: match, t: tick, n: done, p: w.players.map(packPlayer), e: events, i: w.pickups.map((p) => p.wait && +p.wait.toFixed(1) + 0.1),
+        k: 's', a: w.map, m: match, t: tick, n: done, p: w.players.map(packPlayer), e: events, i: w.pickups.map((p) => p.wait && +p.wait.toFixed(1) + 0.1),
         q: w.match, r: w.rockets.map((r) => [r.id, r.owner, r.pos, r.vel, r.ball, r.warps, r.flown, r.face]), g: w.grenades.map((g) => [g.id, g.owner, g.pos, g.vel, g.up, g.fuse, g.warps, g.face]),
         d: w.drops.map((d) => [d.id, d.kind, d.ammo, d.pos, d.left]),
       }));
@@ -94,6 +95,7 @@ export function createGuest(send) {
     receive(text, now, tune) {
       const m = JSON.parse(text);
       if (m.k !== 's' || m.m < match || (m.m === match && m.t <= latest)) return [];
+      if (m.a !== w.map) { setMap(m.a); w.map = MAP; }
       const out = [];
       if (m.m !== match) {
         match = m.m; pending = []; latest = -1; seenEvent = 0; shots = []; exploded = new Set(); n = 0; sentAt.clear();

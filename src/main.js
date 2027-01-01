@@ -9,7 +9,7 @@ import { buildNav } from './nav.js';
 import { createMatch, stepMatch, goalText, cleanName, MATCH, LIMITS } from './match.js';
 import { createGame, dress, isMissile, CLUSTER, stepGame, WEAPONS, WEAPON_KEYS, CHARACTERS } from './game.js';
 import { look, eye, surfaceOf, TICK, DEFAULTS } from './sim.js';
-import { normal, NORTH, EAST } from './arena.js';
+import { MAP, MAPS, setMap, normal, NORTH, EAST } from './arena.js';
 import { add, mul, dot, cross, len } from './vec.js';
 import { createHost, createGuest } from './duel.js';
 import { openRoom, joinRoom } from './link.js';
@@ -26,7 +26,7 @@ const SLIDERS = [
   ['padSpeed', 'Pad speed', 12, 60, 1, ' m/s'], ['sens', 'Look sensitivity', 0.2, 4, 0.1, ''], ['fov', 'Field of view', 60, 100, 1, '°'], ['behind', 'Third-person distance', 1.5, 10, 0.5, ' m'],
   ['split', 'Rockets split after', 10, 60, 5, ' m'], ['size', 'Character size', 1, 2, 0.1, '×'],
 ];
-const BASE = { ...DEFAULTS, sens: 1, fov: 90, behind: 3, bot: 'normal', ...MATCH };
+const BASE = { ...DEFAULTS, sens: 1, fov: 90, behind: 3, bot: 'normal', map: 'wide', ...MATCH };
 const GUN_KEYS = { Digit2: 'machine', KeyE: 'rocket', KeyR: 'sniper', KeyQ: 'grenade', KeyX: 'shotgun', KeyC: 'plasma', KeyZ: 'gate' };
 const SAVE = 2; // saves from before this lose their camera distance, which the wheel used to leave wherever it stopped
 const tune = { ...BASE };
@@ -38,11 +38,14 @@ try {
   }
   if (saved.save !== SAVE) delete saved.behind;
   Object.assign(tune, saved);
+  if (!Object.hasOwn(MAPS, tune.map)) tune.map = 'wide';
 } catch {}
 /** Only what differs from the defaults is kept, so new defaults reach everyone. */
 const save = () => { try { localStorage.setItem('duality-tuning', JSON.stringify({ ...Object.fromEntries(Object.entries(tune).filter(([k, v]) => v !== BASE[k])), save: SAVE })); } catch {} };
 
-const nav = buildNav(), sound = createSound();
+const sound = createSound(), routes = {};
+/** The bots' routes over the map being played. */
+const nav = () => (routes[MAP] ??= buildNav());
 // Online: net.duel runs the match. The host is player 0, as in a match against the bot, and the guest is player 1.
 let ME = 0, net = null, connecting = false, room = null, matches = 0;
 let film = null, held = null, rolling = false, pace = 1; // the replay being watched, the match it interrupted, and whether and how fast it plays
@@ -70,8 +73,9 @@ const rules = () => net?.rules ?? tune;
 function newMatch() {
   if (net?.role === 'guest') return;
   const alone = !net && tune.bot === 'off';
+  setMap(tune.map);
   w = createGame(alone ? ['You'] : ['You', 'Rival'], 1 + Math.floor(Math.random() * 1e6), [myLook, net?.look]);
-  bot = alone || net ? null : createBot(nav, tune.bot);
+  bot = alone || net ? null : createBot(nav(), tune.bot);
   if (!alone) w.match = createMatch();
   if (bot) w.players[1].bot = true;
   if (net) { net.duel = createHost(w, ++matches, net.link.send); net.duel.heard = clock(); }
@@ -307,11 +311,13 @@ $('ready').addEventListener('click', () => (readied = true));
 $('restart').addEventListener('click', () => { newMatch(); if (!net) $('start').textContent = 'Play'; });
 
 // Tuning
+$('map').innerHTML = Object.entries(MAPS).map(([k, m]) => `<option value="${k}">${m.name}</option>`).join('');
 $('tuning').innerHTML = SLIDERS.map(([k, label, min, max, st]) => `<label for="t-${k}"${k in DEFAULTS ? ' class="rule"' : ''}>${label}<output id="o-${k}"></output><input type="range" id="t-${k}" min="${min}" max="${max}" step="${st}"></label>`).join('');
 function showTuning() {
   for (const [k, , , , , unit, as = (v) => v] of SLIDERS) { $('t-' + k).value = tune[k]; $('o-' + k).textContent = as(tune[k]) + unit; }
   $('anywhere').checked = tune.jumpAnywhere;
   $('skill').value = tune.bot;
+  $('map').value = tune.map;
   $('match-type').value = tune.match;
   const k = tune.match === 'time' ? 'minutes' : 'kills', [min, max] = LIMITS[k];
   Object.assign($('goal'), { min, max, value: tune[k] });
@@ -351,9 +357,10 @@ $('cast').addEventListener('change', (e) => {
 (window.requestIdleCallback ?? setTimeout)(() => {
   try { const shots = portraits(CHARACTERS, TEAM[0], 76, 118); document.querySelectorAll('#cast img').forEach((el, i) => (el.src = shots[i])); } catch (e) { console.warn('No character pictures', e); }
 });
+$('map').addEventListener('change', (e) => { tune.map = e.target.value; changed(); newMatch(); });
 $('match-type').addEventListener('change', (e) => { tune.match = e.target.value; changed(); });
 $('goal').addEventListener('input', (e) => { tune[tune.match === 'time' ? 'minutes' : 'kills'] = +e.target.value; changed(); });
-$('reset').addEventListener('click', () => { const { bot, match, kills, minutes } = tune; Object.assign(tune, BASE, { bot, match, kills, minutes }); changed(); });
+$('reset').addEventListener('click', () => { const { bot, map, match, kills, minutes } = tune; Object.assign(tune, BASE, { bot, map, match, kills, minutes }); changed(); });
 showTuning();
 if (self !== top) $('friends').hidden = true; // pages shown inside another site can't make direct connections
 showNet();
@@ -580,7 +587,7 @@ const minutes = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padSt
 function putOn(f) {
   held = { w, prev, ME, bank, entering, third };
   film = f;
-  w = f.w; ME = 0; third = true; rolling = true; entering = false;
+  w = f.w; setMap(w.map); ME = 0; third = true; rolling = true; entering = false;
   fromHere();
   watchPlayer(0);
 }
@@ -605,6 +612,7 @@ function closeFilm() {
   if (!film) return;
   film = null;
   ({ w, prev, ME, bank, entering, third } = held);
+  setMap(w.map);
   held = null;
   document.body.classList.remove('playing', 'watching');
   view.clear();
@@ -697,7 +705,7 @@ const REST = 2; // seconds on the last moment before starting over
 let ended = 0;
 /** Two bots fighting for as long as anyone watches, shown when there is no replay. Has what the title needs of a replay. */
 function botShow() {
-  const show = createGame(['Bot', 'Bot'], 1 + Math.floor(Math.random() * 1e6)), minds = show.players.map(() => createBot(nav, 'hard'));
+  const show = createGame(['Bot', 'Bot'], 1 + Math.floor(Math.random() * 1e6)), minds = show.players.map(() => createBot(nav(), 'hard'));
   return {
     w: show, length: 0, time: 0, over: false,
     advance(dt, tell) {

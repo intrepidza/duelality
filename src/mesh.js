@@ -1,12 +1,15 @@
 import * as THREE from 'three';
 import { surfaceNet } from './surface.js';
-import { plan, CURVE } from './arena.js';
+import { plan, CURVE, HALF_HEIGHT } from './arena.js';
 
-/** Metres along the surface from the seam at mid-height: 1 where the curve starts, about 10.4 where it meets the flat. */
+/** How far along the surface from the seam at mid-height: up to 1 on the upright wall, 10.4 where the curve meets the
+ *  flat, and metres beyond that. So the colours fill the curve on every map, and the flat is always red or blue. */
 function reach(x, y, z) {
   const d = plan(x, z);
-  if (Math.abs(y) < 1 && d < 1) return Math.abs(y);
-  return 1 + CURVE * Math.acos(Math.max(0, Math.min(1, (CURVE - d) / CURVE))) + Math.max(0, d - CURVE);
+  if (Math.abs(y) < HALF_HEIGHT - CURVE && d < 1) return Math.min(1, Math.abs(y));
+  const flat = Math.max(0, d - CURVE);
+  // The same steepness carries on for the first 2 m of flat: a bend right at the edge of a stripe would make that edge ragged.
+  return 1 + 6 * Math.acos(Math.max(0, Math.min(1, (CURVE - d) / CURVE))) + flat + (6 / CURVE - 1) * Math.min(flat, 2);
 }
 
 export function arenaGeometry() {

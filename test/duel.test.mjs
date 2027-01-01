@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHost, createGuest } from '../src/duel.js';
 import { createGame, hurt } from '../src/game.js';
+import { MAP, setMap } from '../src/arena.js';
 import { spawn, eye, TICK, DEFAULTS } from '../src/sim.js';
 import { add, len, norm, flat, dot, cross } from '../src/vec.js';
 
@@ -126,4 +127,8 @@ test('a rocket that splits does so once on each side, with the same missiles', (
   const shoot = () => ({ ...idle, fire: true });
   net.run(4, shoot, shoot); net.run(3);
   for (const type of ['split', 'explode']) { const ids = (log) => log.filter((e) => e.type === type).map((e) => e.id).sort((a, b) => a - b); assert.deepEqual(ids(net.log), ids(net.hostLog)); assert.ok(ids(net.log).length > 5, type); }
+});
+
+test('a guest moves to the map the host plays', () => {
+  try { const net = online({ setup: () => {} }); net.host.w.map = 'tight'; net.run(0.5); assert.equal(net.guest.w.map, 'tight'); assert.equal(MAP, 'tight'); } finally { setMap('wide'); }
 });

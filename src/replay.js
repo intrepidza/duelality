@@ -5,7 +5,7 @@
 import { WEAPON_KEYS, CHARACTERS, RETIRED } from './game.js';
 import { cleanName } from './match.js';
 import { TICK, CENTRE, EYE } from './sim.js';
-import { PICKUPS, surfacePoint } from './arena.js';
+import { MAPS, PICKUPS, surfacePoint } from './arena.js';
 import { add, mul, len, lerp, norm, flat } from './vec.js';
 
 export const FORMAT = 1; // raise when older replays can no longer be played
@@ -59,7 +59,7 @@ export function createRecorder(w, about) {
         format: FORMAT, mode: about.mode, type: about.type, limit: about.limit, seconds: whole(ticks * TICK), winner: winner ?? null,
         players: w.players.map((p) => ({ name: p.name, look: p.look, frags: p.frags, deaths: p.deaths })),
       };
-      const body = { ...meta, every: EVERY, ticks, size, people: people.map((cols) => cols.map(steps)), items: items.map(steps), shots: [...shots.values()].map((s) => ({ ...s, cols: s.cols.map(steps) })) };
+      const body = { ...meta, map: w.map, every: EVERY, ticks, size, people: people.map((cols) => cols.map(steps)), items: items.map(steps), shots: [...shots.values()].map((s) => ({ ...s, cols: s.cols.map(steps) })) };
       return { meta, text: `${JSON.stringify(body).slice(0, -1)},"events":[${events.join()}]}` };
     },
   };
@@ -166,7 +166,7 @@ export function openReplay(text) {
   }
   const head = (b) => add(b.pos, b.up, (b.mode === 'flip' ? EYE - CENTRE : EYE) * size);
   const gateMemory = players.map(() => ({ key: '', gates: [null, null] }));
-  const w = { time: 0, rockets: [], grenades: [], drops: [], events: [], pickups: PICKUPS.map((p) => ({ ...p, pos: surfacePoint(p), wait: 0 })), players: players.map((p, id) => ({ id, ...p, shots: 0, cool: 0 })) };
+  const w = { map: Object.hasOwn(MAPS, r.map) ? r.map : 'wide', time: 0, rockets: [], grenades: [], drops: [], events: [], pickups: PICKUPS.map((p) => ({ ...p, pos: surfacePoint(p), wait: 0 })), players: players.map((p, id) => ({ id, ...p, shots: 0, cool: 0 })) };
   /** Set the match to how it stood at tick t, which need not be whole. */
   function pose(t) {
     const i = Math.min(n - 1, Math.floor(t / every)), j = Math.min(n - 1, i + 1), part = j > i ? t / every - i : 0;

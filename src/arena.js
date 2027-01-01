@@ -3,7 +3,12 @@
 import { mul, add, norm } from './vec.js';
 
 export const HALF_HEIGHT = 7;
-export const CURVE = 6; // radius of every floor-to-wall and wall-to-roof curve
+/** The maps to choose from. curve: the radius of every floor-to-wall and wall-to-roof curve. Nothing else differs, and
+ *  the floor, roof and everything on them stay put. The whole game as it was with only `wide` is on the branch arena-wide-curves. */
+export const MAPS = { wide: { name: 'Original, wide curves', curve: 6 }, tight: { name: 'Test, tighter curves', curve: 3 } };
+export let MAP = 'wide', CURVE = MAPS[MAP].curve;
+/** Play on another map. A match, its bots and its picture must all use the same one, which createGame notes as w.map. */
+export function setMap(key) { MAP = Object.hasOwn(MAPS, key) ? key : 'wide'; CURVE = MAPS[MAP].curve; }
 export const BOUNDS = { min: [-40, -8.4, -32], max: [40, 8.4, 32] };
 
 // Keep at least 2 * CURVE of open floor between any two walls, or their curves meet in a crease.

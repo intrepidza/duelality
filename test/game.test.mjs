@@ -3,11 +3,13 @@ import assert from 'node:assert/strict';
 import { createGame, dress, freshStart, isMissile, CLUSTER, stepGame, hurt, DROP_STAY, ballRadius, WEAPONS, CHARACTERS } from '../src/game.js';
 import { buildNav } from '../src/nav.js';
 import { createBot } from '../src/bot.js';
-import { field, normal, project, surfacePoint, portalPoint, PADS, PAD_RADIUS, BOOSTS, PICKUPS, PORTAL_RADIUS, SPAWNS } from '../src/arena.js';
+import { setMap, field, normal, project, surfacePoint, portalPoint, PADS, PAD_RADIUS, BOOSTS, PICKUPS, PORTAL_RADIUS, SPAWNS } from '../src/arena.js';
 import { spawn, step, eye, viewDir, surfaceOf, TICK, DEFAULTS } from '../src/sim.js';
 import { add, len, dot, norm, flat } from '../src/vec.js';
 
 const idle = { forward: 0, right: 0, jump: false, fire: false }, shoot = { ...idle, fire: true };
+// A bot that always rolls the same number can circle one spot for ever, so it gets a fixed but varied row of them.
+const seeded = (s) => () => (s = (s * 16807) % 2147483647) / 2147483647;
 const place = (p, x, z, side, fwd) => Object.assign(p.s, spawn([x, z, side]), { fwd });
 const duel = (gap = 8) => {
   const w = createGame(['A', 'B']);
@@ -368,7 +370,7 @@ test('bots fight each other for five minutes using every surface, gun and pad', 
   assert.ok(worst < 1.5, `stood still ${worst}`);
 });
 test('the bot hunts down a player who stands still', () => {
-  const w = createGame(['A', 'B'], 2), bot = createBot(nav, 'normal', () => 0.4);
+  const w = createGame(['A', 'B'], 2), bot = createBot(nav, 'normal', seeded(5));
   for (let i = 0; i < 40 / TICK && !w.players[1].frags; i++) stepGame(w, [idle, bot(w, w.players[1], TICK)], TICK);
   assert.ok(w.players[1].frags > 0);
 });
@@ -380,6 +382,20 @@ test('the bot takes the portal when it is the quick way to a player at the other
   assert.ok(used);
 });
 
+test('every part of both maps is joined up for the bots, and they fight on the tight one on every surface', () => {
+  try {
+    for (const map of ['wide', 'tight']) {
+      setMap(map);
+      const nav = buildNav();
+      for (const from of SPAWNS) { const trips = nav.from(surfacePoint({ x: from[0], z: from[1], side: from[2] })); for (const p of [...PICKUPS, ...PADS]) assert.ok(trips.time(surfacePoint(p)) < 20, `${map} ${from} ${p.x},${p.z}`); }
+      if (map === 'wide') continue;
+      const w = createGame(['A', 'B'], 3), bots = [0, 1].map(() => createBot(nav, 'hard')), on = {};
+      assert.equal(w.map, 'tight');
+      for (let i = 0; i < 90 / TICK; i++) { stepGame(w, w.players.map((p, k) => bots[k](w, p, TICK)), TICK); for (const p of w.players) { on[surfaceOf(normal(p.s.pos))] = 1; assert.ok(field(p.s.pos) > -0.05); } }
+      assert.deepEqual(Object.keys(on).sort(), ['Floor', 'Roof', 'Wall']); assert.ok(w.players[0].frags + w.players[1].frags > 2);
+    }
+  } finally { setMap('wide'); }
+});
 test('every character turns up on either side, and two players never share one', () => {
   const seen = [new Set(), new Set()];
   for (let seed = 1; seed <= 100; seed++) {

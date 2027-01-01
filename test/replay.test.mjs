@@ -9,9 +9,10 @@ import { add, len } from '../src/vec.js';
 import { createRecorder, openReplay, pack, unpack } from '../src/replay.js';
 
 const nav = buildNav();
+const seeded = (s) => () => (s = (s * 16807) % 2147483647) / 2147483647; // the same match every run
 /** Two bots fight. Keeps where everyone truly was on every tick. */
 function fight(seconds, seed = 7) {
-  const w = createGame(['Ann', 'Bob'], seed), bots = [createBot(nav, 'hard'), createBot(nav, 'hard')], truth = [], happened = [];
+  const w = createGame(['Ann', 'Bob'], seed), bots = [1, 2].map((k) => createBot(nav, 'hard', seeded(seed * 10 + k))), truth = [], happened = [];
   const rec = createRecorder(w, { mode: 'bot', type: 'frags', limit: 10 });
   const note = () => truth.push(w.players.map((p) => ({ eye: eye(p.s), health: p.health, dead: !!p.dead, frags: p.frags, weapon: p.weapon })).concat({ drops: w.drops.map((d) => d.id) }));
   note();
@@ -112,4 +113,9 @@ test('a whole match, from the countdown to the last kill, plays back to the same
   assert.deepEqual(film.w.players.map((p) => p.frags), meta.players.map((p) => p.frags));
   assert.ok(kills >= 3 && film.over);
   assert.deepEqual(film.about, { type: 'kills', limit: 3, mode: 'bot', winner: over.winner });
+});
+
+test('a replay remembers its map, and older ones play on the original', () => {
+  const r = JSON.parse(match.text); assert.equal(r.map, 'wide');
+  for (const [map, want] of [['tight', 'tight'], [undefined, 'wide'], ['toString', 'wide']]) assert.equal(openReplay(JSON.stringify({ ...r, map })).w.map, want);
 });
